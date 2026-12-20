@@ -155,10 +155,27 @@ export async function fetchWater(lat, lon, radiusM = 20000) {
   nwr["amenity"="boat_launch"]${a};
 );
 out center tags 500;`
+  // Busy servers answer 429/502/504 right away, so try a few rounds with growing pauses.
+  const delays = [0, 4000, 10000, 20000]
+  let lastErr
+  for (const wait of delays) {
+    if (wait) await new Promise((r) => setTimeout(r, wait))
+    try {
+      const els = await raceOverpass(q)
+      storeWater(lat, lon, els)
+      return shapeWater(els, lat, lon)
+    } catch (e) {
+      lastErr = e
+    }
+  }
+  throw lastErr
+}
+
+async function raceOverpass(q) {
   const ctrls = OVERPASS.map(() => new AbortController())
-  const timer = setTimeout(() => ctrls.forEach((c) => c.abort()), 90000)
+  const timer = setTimeout(() => ctrls.forEach((c) => c.abort()), 60000)
   try {
-    const els = await Promise.any(
+    return await Promise.any(
       OVERPASS.map(async (url, k) => {
         const res = await fetch(url, {
           method: 'POST',
@@ -174,13 +191,11 @@ out center tags 500;`
         return d.elements || []
       }),
     )
-    ctrls.forEach((c) => c.abort())
-    storeWater(lat, lon, els)
-    return shapeWater(els, lat, lon)
   } catch (e) {
     throw e.errors?.[0] ?? e
   } finally {
     clearTimeout(timer)
+    ctrls.forEach((c) => c.abort())
   }
 }
 
