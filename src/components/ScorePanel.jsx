@@ -6,7 +6,7 @@ const DOT = { great: 'bg-great', good: 'bg-good', fair: 'bg-fair', poor: 'bg-poo
 export function RatingChip({ score, className = '' }) {
   const r = rating(score)
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full bg-[rgb(245_247_250/.06)] px-2.5 py-0.5 text-[13px] font-semibold ${TONE[r.tone]} ${className}`}>
+    <span className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[rgb(245_247_250/.06)] px-2.5 py-0.5 text-[13px] font-semibold ${TONE[r.tone]} ${className}`}>
       <span className={`h-1.5 w-1.5 rounded-full ${DOT[r.tone]}`} aria-hidden="true" />
       {r.word}
     </span>
@@ -19,7 +19,7 @@ export function ScorePanel({ label, icon, score, notes, color }) {
   const shown = notes.slice(0, 3)
   return (
     <section aria-label={`${label} score`} className="card flex flex-col p-4 sm:p-5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink-2" style={{ fontFamily: 'var(--font-display)' }}>
           <span style={{ color }}>{icon}</span>
           {label}

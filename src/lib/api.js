@@ -111,31 +111,77 @@ export async function fetchWeather(lat, lon) {
   return { offset: d.utc_offset_seconds, tz: d.timezone, hours, fetchedAt: Date.now() }
 }
 
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
+const WATER_CACHE = 'paddlecast.water.v1'
+const WATER_TTL = 7 * 24 * 3600 * 1000
 
-/** Nearby named lakes and boat launches from OpenStreetMap. */
+function cacheKey(lat, lon) {
+  return `${lat.toFixed(2)},${lon.toFixed(2)}`
+}
+export function cachedWater(lat, lon) {
+  try {
+    const all = JSON.parse(localStorage.getItem(WATER_CACHE)) || {}
+    const hit = all[cacheKey(lat, lon)]
+    if (hit && Date.now() - hit.at < WATER_TTL) return shapeWater(hit.els, lat, lon)
+  } catch {
+    /* no storage */
+  }
+  return null
+}
+function storeWater(lat, lon, els) {
+  try {
+    const all = JSON.parse(localStorage.getItem(WATER_CACHE)) || {}
+    all[cacheKey(lat, lon)] = { at: Date.now(), els }
+    // keep the five most recent spots
+    const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 5)
+    localStorage.setItem(WATER_CACHE, JSON.stringify(Object.fromEntries(keep)))
+  } catch {
+    /* no storage */
+  }
+}
+
+/**
+ * Nearby named lakes and boat launches from OpenStreetMap.
+ * Public Overpass servers are often busy, so ask all of them at once, take the first good answer,
+ * and remember it on this device for a week (lakes don't move).
+ */
 export async function fetchWater(lat, lon, radiusM = 20000) {
   const a = `(around:${radiusM},${lat.toFixed(5)},${lon.toFixed(5)})`
-  const q = `[out:json][timeout:25];
+  const q = `[out:json][timeout:60];
 (
-  nwr["natural"="water"]["name"]["water"~"^(lake|reservoir|pond|oxbow|lagoon|river)$"]${a};
-  way["natural"="water"]["name"][!"water"]${a};
-  relation["natural"="water"]["name"][!"water"]${a};
+  nwr["natural"="water"]["name"]${a};
   nwr["leisure"="slipway"]${a};
   nwr["canoe"="put_in"]${a};
   nwr["amenity"="boat_launch"]${a};
 );
-out center tags 400;`
-  let lastErr
-  for (const url of OVERPASS) {
-    try {
-      const d = await getJSON(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 30000)
-      return shapeWater(d.elements || [], lat, lon)
-    } catch (e) {
-      lastErr = e
-    }
+out center tags 500;`
+  const ctrls = OVERPASS.map(() => new AbortController())
+  const timer = setTimeout(() => ctrls.forEach((c) => c.abort()), 90000)
+  try {
+    const els = await Promise.any(
+      OVERPASS.map(async (url, k) => {
+        const res = await fetch(url, {
+          method: 'POST',
+          body: 'data=' + encodeURIComponent(q),
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          signal: ctrls[k].signal,
+        })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const d = await res.json() // error pages come back as XML and fail here
+        if (d.remark && /error|timed out/i.test(d.remark)) throw new Error(d.remark)
+        // A server with a broken database answers instantly with nothing; only trust empty results from the main one.
+        if (!d.elements?.length && k !== 0) throw new Error('empty')
+        return d.elements || []
+      }),
+    )
+    ctrls.forEach((c) => c.abort())
+    storeWater(lat, lon, els)
+    return shapeWater(els, lat, lon)
+  } catch (e) {
+    throw e.errors?.[0] ?? e
+  } finally {
+    clearTimeout(timer)
   }
-  throw lastErr
 }
 
 export function distMiles(aLat, aLon, bLat, bLon) {
@@ -158,7 +204,8 @@ function shapeWater(els, lat, lon) {
     .filter(Boolean)
 
   const isLaunch = (t) => t.leisure === 'slipway' || t.canoe === 'put_in' || t.amenity === 'boat_launch'
-  const waterRaw = pts.filter((p) => p.tags.natural === 'water' && !isLaunch(p.tags))
+  const skip = /^(basin|wastewater|reflecting_pool|fountain|moat|canal|ditch|stream_pool|lock)$/
+  const waterRaw = pts.filter((p) => p.tags.natural === 'water' && !isLaunch(p.tags) && !skip.test(p.tags.water || '') && p.tags.name)
 
   // One entry per water name, nearest first
   const byName = new Map()

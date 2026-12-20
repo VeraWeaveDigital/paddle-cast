@@ -101,12 +101,16 @@ export function WaterNearby({ loc, water, status, onRetry }) {
   return (
     <div>
       <div ref={mapRef} className="card overflow-hidden p-1.5">
-        {status === 'loading' && <div className="skeleton h-[300px] sm:h-[380px]" aria-label="Loading map" />}
+        {status === 'loading' && (
+          <div className="skeleton grid h-[300px] place-items-center p-6 text-center sm:h-[380px]" role="status">
+            <p className="max-w-[30ch] text-[14px] text-ink-2">Searching OpenStreetMap for lakes and launches. The first look at a new spot can take up to a minute.</p>
+          </div>
+        )}
         {status === 'error' && (
           <div className="grid h-[220px] place-items-center p-6 text-center">
             <div>
               <p className="font-display font-semibold">Couldn't reach OpenStreetMap</p>
-              <p className="mt-1 text-sm text-ink-2">The lake and launch service is busy. It usually answers on a second try.</p>
+              <p className="mt-1 text-sm text-ink-2">OpenStreetMap's free lake and launch service is overloaded right now. Weather and scores above are unaffected.</p>
               <button className="btn btn-quiet mt-4" onClick={onRetry}>Try again</button>
             </div>
           </div>

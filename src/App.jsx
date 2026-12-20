@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { fetchWeather, fetchWater, geocodeZip, getPosition, reverseName } from './lib/api.js'
+import { fetchWeather, fetchWater, cachedWater, geocodeZip, getPosition, reverseName } from './lib/api.js'
 import { buildDay, currentRowIndex } from './lib/model.js'
 import { fmtDay, fmtRange, fmtTime, fmtWeekday } from './lib/time.js'
 import { rating } from './lib/scores.js'
@@ -55,6 +55,12 @@ export default function App() {
     }
   }, [])
   const loadWater = useCallback(async (l) => {
+    const hit = cachedWater(l.lat, l.lon)
+    if (hit) {
+      setWater(hit)
+      setWaterStatus('ready')
+      return
+    }
     setWaterStatus('loading')
     try {
       setWater(await fetchWater(l.lat, l.lon))
@@ -128,11 +134,11 @@ export default function App() {
     <div className="min-h-dvh pb-[env(safe-area-inset-bottom)]">
       <header className="weave border-b border-[var(--line)] pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5">
             <Mark size={34} />
-            <span className="font-display text-[19px] font-bold tracking-tight">Paddle &amp; Cast</span>
+            <span className="whitespace-nowrap font-display text-[18px] font-bold tracking-tight sm:text-[19px]">Paddle &amp; Cast</span>
           </div>
-          <button className="btn btn-quiet !min-h-[40px] max-w-[52%] !px-3 text-[14px]" onClick={() => setSheet(true)} aria-label={`Location: ${loc.name}. Change location`}>
+          <button className="btn btn-quiet !min-h-[40px] min-w-0 !px-3 text-[14px]" onClick={() => setSheet(true)} aria-label={`Location: ${loc.name}. Change location`}>
             <Pin width={16} height={16} className="shrink-0 text-teal-soft" />
             <span className="truncate">{loc.name}</span>
           </button>
