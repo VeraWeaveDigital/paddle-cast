@@ -1,0 +1,127 @@
+@import "tailwindcss";
+
+@theme {
+  --color-navy: #0B1426;
+  --color-deep: #081020;
+  --color-panel: #101B31;
+  --color-raised: #16233F;
+  --color-ink: #F5F7FA;
+  --color-ink-2: #B4BED0;
+  --color-ink-3: #8592AB;
+  --color-teal: #00B8D4;
+  --color-teal-soft: #5FD8EA;
+  --color-blue: #4285F4;
+  --color-blue-soft: #7EA9FF;
+  --color-great: #00B8D4;
+  --color-good: #7EA9FF;
+  --color-fair: #F2C14E;
+  --color-poor: #FF8576;
+  --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Open Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+  --line: rgb(245 247 250 / 0.09);
+  --line-2: rgb(245 247 250 / 0.16);
+}
+
+html { background: var(--color-navy); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--color-navy);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 1.55;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+* { min-width: 0; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.01em; }
+
+:focus-visible { outline: 2px solid var(--color-teal-soft); outline-offset: 3px; border-radius: 6px; }
+button { cursor: pointer; }
+
+/* The woven band behind the header: two thread sets crossing at low contrast. */
+.weave {
+  background-color: var(--color-deep);
+  background-image:
+    repeating-linear-gradient(60deg, rgb(0 184 212 / 0.07) 0 2px, transparent 2px 14px),
+    repeating-linear-gradient(-60deg, rgb(66 133 244 / 0.07) 0 2px, transparent 2px 14px);
+}
+
+.card { background: var(--color-panel); border: 1px solid var(--line); border-radius: 22px; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
+  min-height: 44px; padding: 0 1.1rem; border-radius: 999px;
+  font-family: var(--font-display); font-weight: 600; font-size: 15px;
+  transition: background-color .15s, color .15s, transform .1s;
+}
+.btn:active { transform: scale(.98); }
+.btn-primary { background: var(--color-teal); color: var(--color-navy); }
+.btn-primary:hover { background: var(--color-teal-soft); }
+.btn-quiet { background: rgb(245 247 250 / 0.06); color: var(--color-ink); border: 1px solid var(--line-2); }
+.btn-quiet:hover { background: rgb(245 247 250 / 0.1); }
+.btn[disabled] { opacity: .6; cursor: default; }
+
+.field {
+  min-height: 48px; width: 100%; border-radius: 14px; padding: 0 1rem;
+  background: var(--color-deep); color: var(--color-ink); border: 1px solid var(--line-2);
+  font-size: 16px;
+}
+.field::placeholder { color: var(--color-ink-3); }
+.field:focus { outline: 2px solid var(--color-teal); outline-offset: 1px; }
+
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Slanted segments for score meters, like threads laid side by side. */
+.threads { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; height: 10px; }
+.threads i { border-radius: 2px; transform: skewX(-24deg); background: rgb(245 247 250 / 0.09); }
+
+/* Loom chart */
+.loom-col { position: relative; display: flex; flex-direction: column; align-items: center; height: 100%; border-radius: 8px; }
+.loom-col[aria-pressed="true"] { background: rgb(245 247 250 / 0.07); box-shadow: inset 0 0 0 1px var(--line-2); }
+.loom-bar { width: 62%; max-width: 12px; border-radius: 999px; }
+
+.skeleton { background: linear-gradient(90deg, rgb(245 247 250 / .05), rgb(245 247 250 / .1), rgb(245 247 250 / .05)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 14px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+.pulse-ring { animation: pulse 2.4s ease-out infinite; }
+@keyframes pulse { 0% { transform: scale(.6); opacity: .7 } 100% { transform: scale(2.2); opacity: 0 } }
+
+.rise { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px) } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Leaflet, restyled to sit inside the navy UI */
+.leaflet-container { background: #0d1830; font-family: var(--font-sans); border-radius: 18px; }
+.leaflet-control-attribution { background: rgb(8 16 32 / .8) !important; color: var(--color-ink-3) !important; font-size: 10px; }
+.leaflet-control-attribution a { color: var(--color-ink-2) !important; }
+.leaflet-bar a { background: var(--color-panel) !important; color: var(--color-ink) !important; border-color: var(--line-2) !important; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--color-raised); color: var(--color-ink); box-shadow: 0 8px 30px rgb(0 0 0 / .4); }
+.leaflet-popup-content-wrapper { border-radius: 14px; border: 1px solid var(--line-2); }
+.leaflet-popup-content { margin: 12px 14px; font-size: 14px; line-height: 1.4; }
+.leaflet-popup-close-button { color: var(--color-ink-2) !important; }
+.leaflet-popup-content a.pop-dir { color: var(--color-teal-soft); font-weight: 600; text-decoration: none; }
+
+.pin-launch, .pin-water, .pin-you { background: none; border: none; }
+.pin-launch span {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50% 50% 50% 4px;
+  transform: rotate(-45deg); background: var(--color-teal); border: 2px solid var(--color-navy);
+  box-shadow: 0 4px 12px rgb(0 0 0 / .45);
+}
+.pin-launch span svg { transform: rotate(45deg); }
+.pin-launch.is-active span { background: #fff; }
+.pin-water span {
+  display: block; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--color-blue); border: 3px solid #0d1830; box-shadow: 0 0 0 1.5px var(--color-blue-soft);
+}
+.pin-water.is-active span { background: #fff; }
+.pin-you { position: relative; }
+.pin-you b { position: absolute; inset: 0; border-radius: 50%; background: #fff; border: 3px solid var(--color-teal); }
+.pin-you i { position: absolute; inset: 0; border-radius: 50%; background: var(--color-teal); }
