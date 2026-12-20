@@ -99,6 +99,7 @@ button { cursor: pointer; }
 }
 
 /* Leaflet, restyled to sit inside the navy UI */
+.night-tiles { filter: invert(1) hue-rotate(185deg) saturate(.55) brightness(.82) contrast(.92); }
 .leaflet-container { background: #0d1830; font-family: var(--font-sans); border-radius: 18px; }
 .leaflet-control-attribution { background: rgb(8 16 32 / .8) !important; color: var(--color-ink-3) !important; font-size: 10px; }
 .leaflet-control-attribution a { color: var(--color-ink-2) !important; }

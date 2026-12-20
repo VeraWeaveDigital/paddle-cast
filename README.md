@@ -17,7 +17,7 @@ All free and keyless, called straight from the browser:
 - [Zippopotam.us](https://zippopotam.us/) for US zip codes
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) via the Overpass API for lakes and launches
 - [BigDataCloud](https://www.bigdatacloud.com/) client reverse geocoding for the place name
-- [CARTO](https://carto.com/attributions) basemap tiles
+- OpenStreetMap standard tiles, recolored for the dark theme
 - [suncalc](https://github.com/mourner/suncalc) for sun and moon math
 
 ## Develop

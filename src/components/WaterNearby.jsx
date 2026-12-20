@@ -21,10 +21,11 @@ function MapView({ loc, items, activeId, onPick }) {
 
   useEffect(() => {
     const m = L.map(box.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, tap: true })
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    // OpenStreetMap's standard tiles, recolored to night tones in CSS so the map sits in the navy UI.
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
-      subdomains: 'abcd',
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      className: 'night-tiles',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(m)
     m.attributionControl.setPrefix(false)
     map.current = m
