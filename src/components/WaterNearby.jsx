@@ -10,7 +10,7 @@ const miles = (m) => (m < 0.1 ? '< 0.1 mi' : `${m < 10 ? m.toFixed(1) : Math.rou
 
 function subline(p) {
   if (p.kind === 'water') return p.type
-  return [p.near && `On ${p.near}`, p.paddleOnly && 'Paddle craft', p.access === 'private' && 'Private', p.access === 'fee' && 'Fee'].filter(Boolean).join(' · ') || 'Launch'
+  return [p.kindWord, p.near && `on ${p.near}`, p.access === 'private' && 'Private', p.access === 'fee' && 'Fee'].filter(Boolean).join(' · ')
 }
 
 function MapView({ loc, items, activeId, onPick }) {

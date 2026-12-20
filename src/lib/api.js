@@ -259,9 +259,10 @@ function shapeWater(els, lat, lon) {
         lat: p.lat,
         lon: p.lon,
         mi: p.mi,
-        name: t.name || (paddleOnly ? 'Kayak & canoe put-in' : 'Boat launch'),
-        unnamed: !t.name,
-        near,
+        name: t.name || (near ? `${near} ${paddleOnly ? 'put-in' : 'launch'}` : paddleOnly ? 'Kayak & canoe put-in' : 'Boat launch'),
+        unnamed: !t.name && !near,
+        near: t.name ? near : null,
+        kindWord: paddleOnly ? 'Kayak & canoe put-in' : 'Boat ramp',
         paddleOnly,
         access: /^(private|no|customers)$/.test(t.access || '') ? 'private' : t.fee === 'yes' ? 'fee' : null,
       }
