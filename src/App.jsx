@@ -146,12 +146,13 @@ export default function App() {
   const defaultIdx = day ? (nowIdx >= 0 ? nowIdx : day.rows.reduce((b, r, i, a) => (r.paddle.score > a[b].paddle.score ? i : b), 0)) : 0
   const sel = selected ?? defaultIdx
   const row = day?.rows[sel]
+  const freezingNow = nowIdx >= 0 && isFreezing(day.rows[nowIdx])
 
   // The frozen pop-up shows once per place per day. The headline carries the message after that.
   const today = days[0]
   const nowRow = today?.rows[currentRowIndex(today)]
   const coldId = today && loc ? `${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}@${today.start}` : null
-  const showCold = !sheet && today?.cold.off && nowRow && coldClosed !== coldId && !coldSeen(coldId)
+  const showCold = !sheet && nowRow && (today.cold.off || isFreezing(nowRow)) && coldClosed !== coldId && !coldSeen(coldId)
   const closeCold = useCallback(() => {
     markColdSeen(coldId)
     setColdClosed(coldId)
@@ -181,7 +182,7 @@ export default function App() {
           ) : (
             <div className="rise">
               <p className="text-[14px] text-ink-2">{fmtDay(day.start + 43200, day.offset)}</p>
-              <h1 className="mt-1 max-w-[22ch] text-[30px] font-bold leading-[1.08] sm:text-[42px]">{headline(day)}</h1>
+              <h1 className="mt-1 max-w-[22ch] text-[30px] font-bold leading-[1.08] sm:text-[42px]">{headline(day, freezingNow && nowIdx === sel)}</h1>
               <ColdNote day={day} row={row} place={loc.name} />
               <p className="mt-6 flex items-center justify-between text-[13px] font-semibold text-ink-3">
                 <span>
@@ -244,9 +245,9 @@ export default function App() {
 
           <section aria-labelledby="water-h">
             <h2 id="water-h" className="text-[22px] font-bold">Water nearby</h2>
-            <p className="mt-1 text-[15px] text-ink-2">{day.cold.off ? `Launches near ${loc.name}, saved for the thaw. Expect ice at the ramps.` : `Lakes and launches within about 12 miles of ${loc.name}.`}</p>
+            <p className="mt-1 text-[15px] text-ink-2">{day.cold.off ? `Launches near ${loc.name}, saved for the thaw. Expect ice at the ramps.` : freezingNow ? `Launches near ${loc.name}, for once it warms up.` : `Lakes and launches within about 12 miles of ${loc.name}.`}</p>
             <div className="mt-4">
-              <WaterNearby loc={loc} water={water} status={waterStatus} onRetry={() => loadWater(loc)} off={day.cold.off} />
+              <WaterNearby loc={loc} water={water} status={waterStatus} onRetry={() => loadWater(loc)} off={day.cold.off || freezingNow} />
             </div>
           </section>
 
@@ -281,14 +282,14 @@ export default function App() {
 function ColdNote({ day, row, place }) {
   const { cold } = day
   let text = null
-  if (cold.off) text = offReason(cold, row.temperature_2m, place)
-  else if (isFreezing(row)) text = `It's ${Math.round(row.temperature_2m)}° at this hour. Probably not worth it until it warms up.`
+  if (cold.off || isFreezing(row)) text = offReason(cold, row.temperature_2m, place)
   else if (cold.cold) text = `The past week averaged ${Math.round(cold.weekMean)}°, so the water is likely dangerously cold. Dress for the water, not the air.`
   return text && <p className="mt-3 max-w-[52ch] text-[16px] text-ink-2">{text}</p>
 }
 
-function headline(day) {
+function headline(day, freezingNow) {
   if (day.cold.off) return 'Probably not worth it.'
+  if (freezingNow) return 'Probably not worth it right now.'
   const { paddle, bite } = day.best
   const o = day.offset
   const p = paddle && paddle.score >= 40 ? `Paddle ${fmtRange(paddle.from, paddle.to, o)}` : null
