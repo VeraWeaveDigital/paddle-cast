@@ -14,8 +14,8 @@
   --color-blue-soft: #7EA9FF;
   --color-great: #00B8D4;
   --color-good: #7EA9FF;
-  --color-fair: #F2C14E;
-  --color-poor: #FF8576;
+  --color-fair: #FFC66D;
+  --color-poor: #FF8585;
   --font-display: "Poppins", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Open Sans", ui-sans-serif, system-ui, sans-serif;
 }
@@ -32,9 +32,10 @@ body {
   background: var(--color-navy);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.55;
   overflow-x: clip;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 }
 * { min-width: 0; }
@@ -56,7 +57,7 @@ button { cursor: pointer; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: .5rem;
   min-height: 44px; padding: 0 1.1rem; border-radius: 999px;
-  font-family: var(--font-display); font-weight: 600; font-size: 15px;
+  font-family: var(--font-display); font-weight: 600; font-size: 0.9375rem;
   transition: background-color .15s, color .15s, transform .1s;
 }
 .btn:active { transform: scale(.98); }
@@ -69,7 +70,7 @@ button { cursor: pointer; }
 .field {
   min-height: 48px; width: 100%; border-radius: 14px; padding: 0 1rem;
   background: var(--color-deep); color: var(--color-ink); border: 1px solid var(--line-2);
-  font-size: 16px;
+  font-size: 1rem;
 }
 .field::placeholder { color: var(--color-ink-3); }
 .field:focus { outline: 2px solid var(--color-teal); outline-offset: 1px; }
@@ -85,6 +86,29 @@ button { cursor: pointer; }
 .loom-col[aria-pressed="true"] { background: rgb(245 247 250 / 0.07); box-shadow: inset 0 0 0 1px var(--line-2); }
 .loom-bar { width: 62%; max-width: 12px; border-radius: 999px; }
 
+.loom-col.is-dark:not([aria-pressed="true"]) { background: rgb(0 0 0 / .4); }
+.loom-stop { background: repeating-linear-gradient(135deg, var(--color-poor) 0 3px, transparent 3px 5px); }
+
+.sheet {
+  margin: auto auto 0; width: 100%; max-width: 28rem; max-height: 94dvh; padding: 0; overflow-y: auto;
+  color: var(--color-ink); background: var(--color-panel);
+  border: 1px solid var(--line-2); border-radius: 28px 28px 0 0; animation: rise .3s cubic-bezier(.2,.7,.2,1) both;
+}
+.sheet-wide { max-width: 40rem; }
+.sheet::backdrop { background: rgb(4 8 18 / .7); }
+@media (min-width: 40rem) { .sheet { margin: auto; border-radius: 28px; } }
+
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: ""; flex: none; width: .5rem; height: .5rem; margin-left: .6rem; transform: translateY(-2px) rotate(45deg);
+  border: solid currentColor; border-width: 0 2px 2px 0; transition: transform .15s;
+}
+details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
+
+.skip { position: absolute; left: 1rem; top: -4rem; z-index: 3000; padding: .75rem 1rem; border-radius: 12px; background: var(--color-teal); color: var(--color-navy); font-weight: 600; }
+.skip:focus { top: .75rem; }
+
 .skeleton { background: linear-gradient(90deg, rgb(245 247 250 / .05), rgb(245 247 250 / .1), rgb(245 247 250 / .05)); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 14px; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
@@ -94,21 +118,32 @@ button { cursor: pointer; }
 .rise { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) } }
 
+/* Frozen pop-up: the paddler shivers in short bursts, the fish is fine. */
+.shiver { animation: shiver 3.2s linear infinite; }
+@keyframes shiver { 0%, 60%, 100% { transform: none } 64%, 72%, 80%, 88%, 96% { transform: translateX(-1.2px) } 68%, 76%, 84%, 92% { transform: translateX(1.2px) } }
+.drift { animation: drift 5s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translate(-8px, 3px) } }
+.snow { animation: snow 6s ease-in-out infinite alternate; }
+@keyframes snow { to { transform: translate(6px, 14px) } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 /* Leaflet, restyled to sit inside the navy UI */
 .night-tiles { filter: invert(1) hue-rotate(185deg) saturate(.55) brightness(.82) contrast(.92); }
-.leaflet-container { background: #0d1830; font-family: var(--font-sans); border-radius: 18px; }
-.leaflet-control-attribution { background: rgb(8 16 32 / .8) !important; color: var(--color-ink-3) !important; font-size: 10px; }
+.leaflet-container { isolation: isolate; background: #0d1830; font-family: var(--font-sans); border-radius: 18px; }
+.leaflet-control-attribution { background: rgb(8 16 32 / .8) !important; color: var(--color-ink-3) !important; font-size: 11px; }
 .leaflet-control-attribution a { color: var(--color-ink-2) !important; }
 .leaflet-bar a { background: var(--color-panel) !important; color: var(--color-ink) !important; border-color: var(--line-2) !important; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--color-raised); color: var(--color-ink); box-shadow: 0 8px 30px rgb(0 0 0 / .4); }
 .leaflet-popup-content-wrapper { border-radius: 14px; border: 1px solid var(--line-2); }
 .leaflet-popup-content { margin: 12px 14px; font-size: 14px; line-height: 1.4; }
 .leaflet-popup-close-button { color: var(--color-ink-2) !important; }
-.leaflet-popup-content a.pop-dir { color: var(--color-teal-soft); font-weight: 600; text-decoration: none; }
+
+.leaflet-popup-content .pop-sub { display: block; margin-top: 2px; color: var(--color-ink-2); }
+.leaflet-popup-content .pop-row { display: flex; gap: 8px; margin-top: 8px; }
+.leaflet-popup-content a.pop-dir { flex: 1; display: grid; place-items: center; min-height: 44px; padding: 0 10px; border-radius: 999px; white-space: nowrap; background: var(--color-teal); color: var(--color-navy); font-weight: 700; text-decoration: none; }
 
 .pin-launch, .pin-water, .pin-you { background: none; border: none; }
 .pin-launch span {
@@ -118,6 +153,7 @@ button { cursor: pointer; }
 }
 .pin-launch span svg { transform: rotate(45deg); }
 .pin-launch.is-active span { background: #fff; }
+.pin-launch.is-off span { background: #A9BDCF; }
 .pin-water span {
   display: block; width: 14px; height: 14px; border-radius: 50%;
   background: var(--color-blue); border: 3px solid #0d1830; box-shadow: 0 0 0 1.5px var(--color-blue-soft);
