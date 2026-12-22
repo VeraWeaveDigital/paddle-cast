@@ -437,7 +437,7 @@ function Footer({ weather, onRefresh, refreshing }) {
           )}
           <p>
             Weather by <a className="underline underline-offset-2 hover:text-ink" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Lakes and launches ©{' '}
-            <a className="underline underline-offset-2 hover:text-ink" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.
+            <a className="underline underline-offset-2 hover:text-ink" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Minnesota public launches from the Minnesota DNR.
           </p>
         </div>
       </div>

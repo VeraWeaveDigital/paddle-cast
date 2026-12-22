@@ -10,7 +10,7 @@ const miles = (m) => (m < 0.1 ? '< 0.1 mi' : `${m < 10 ? m.toFixed(1) : Math.rou
 
 function subline(p) {
   if (p.kind === 'water') return p.type
-  return [p.kindWord, p.near && `on ${p.near}`, p.access === 'private' && 'Private', p.access === 'fee' && 'Fee'].filter(Boolean).join(' · ')
+  return [p.kindWord, p.near && `on ${p.near}`, p.access === 'private' && 'Private', p.access === 'fee' && 'Fee', p.access === 'alert' && 'May be closed'].filter(Boolean).join(' · ')
 }
 
 function MapView({ loc, items, activeId, onPick, off }) {
@@ -87,6 +87,7 @@ function MapView({ loc, items, activeId, onPick, off }) {
 export function WaterNearby({ loc, water, status, onRetry, off = false }) {
   const [tab, setTab] = useState('launch')
   const [active, setActive] = useState(null)
+  const [showAll, setShowAll] = useState(false)
   const mapRef = useRef(null)
 
   const launches = water?.launches ?? []
@@ -104,7 +105,7 @@ export function WaterNearby({ loc, water, status, onRetry, off = false }) {
       <div ref={mapRef} className="card overflow-hidden p-1.5">
         {status === 'loading' && (
           <div className="skeleton grid h-[300px] place-items-center p-6 text-center sm:h-[380px]" role="status">
-            <p className="max-w-[30ch] text-[14px] text-ink-2">Searching OpenStreetMap for lakes and launches. The first look at a new spot can take up to a minute.</p>
+            <p className="max-w-[30ch] text-[14px] text-ink-2">Searching for lakes and launches. The first look at a new spot can take up to a minute.</p>
           </div>
         )}
         {status === 'error' && (
@@ -131,7 +132,10 @@ export function WaterNearby({ loc, water, status, onRetry, off = false }) {
                 role="tab"
                 aria-selected={tab === k}
                 className={`min-h-[40px] rounded-full px-4 text-[14px] font-semibold transition-colors ${tab === k ? 'bg-teal text-navy' : 'text-ink-2 hover:text-ink'}`}
-                onClick={() => setTab(k)}
+                onClick={() => {
+                  setTab(k)
+                  setShowAll(false)
+                }}
               >
                 {label} <span className="tabular opacity-75">{n}</span>
               </button>
@@ -142,11 +146,13 @@ export function WaterNearby({ loc, water, status, onRetry, off = false }) {
             <p className="mt-4 rounded-2xl bg-panel px-4 py-5 text-[15px] text-ink-2">
               {tab === 'launch'
                 ? 'No mapped launches within 12 miles. Many small put-ins are not in OpenStreetMap yet, so check the lakes tab and the shoreline near parks.'
-                : 'No named lakes or ponds within 12 miles.'}
+                : water.lakesMissing
+                  ? "OpenStreetMap's lake list is overloaded right now. Try again in a few minutes."
+                  : 'No named lakes or ponds within 12 miles.'}
             </p>
           ) : (
             <ul className="mt-4 divide-y divide-[var(--line)] overflow-hidden rounded-[22px] border border-[var(--line)] bg-panel">
-              {list.slice(0, 12).map((p) => (
+              {(showAll ? list : list.slice(0, 12)).map((p) => (
                 <li key={p.id} className={`flex items-center gap-3 px-4 py-3 ${active === p.id ? 'bg-raised' : ''}`}>
                   <button className="flex flex-1 items-center gap-3 text-left" onClick={() => pick(p.id)} aria-label={`Show ${p.name} on the map`}>
                     <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[12px] font-bold tabular ${p.kind === 'launch' ? 'bg-teal/15 text-teal-soft' : 'bg-blue/15 text-blue-soft'}`}>
@@ -164,6 +170,11 @@ export function WaterNearby({ loc, water, status, onRetry, off = false }) {
                 </li>
               ))}
             </ul>
+          )}
+          {!showAll && list.length > 12 && (
+            <button className="btn btn-quiet mt-3 w-full" onClick={() => setShowAll(true)}>
+              Show all {list.length}
+            </button>
           )}
           {list.length > 0 && (
             <p className="mt-3 text-[13px] text-ink-3">
