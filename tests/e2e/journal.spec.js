@@ -9,14 +9,14 @@ const open = async (page) => page.getByRole('button', { name: 'My Trips' }).clic
 test('release 5: trips save, edit, back up, restore and delete, and nothing leaves the device', async ({ page }) => {
   const log = await mock(page)
   await openAt(page)
-  await expect(page.getByRole('button', { name: /Lake Eola Ramp/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Lake Eola Ramp/ })).toBeVisible()
   await page.waitForTimeout(300)
   const before = log.length
 
   await open(page)
   await expect(trips(page)).toContainText('Your trips stay in this browser on this device. VeraWeave does not receive or store your journal.')
   await page.getByRole('button', { name: 'Log a trip' }).click()
-  await page.getByLabel('Place').fill('ZZSECRETCOVE')
+  await page.getByLabel('Place', { exact: true }).fill('ZZSECRETCOVE')
   await page.getByLabel('Fishing for').fill('ZZSECRETBASS')
   await page.getByLabel('Fish caught').fill('0')
   await page.getByLabel('What happened').selectOption('turned-back')
@@ -28,6 +28,8 @@ test('release 5: trips save, edit, back up, restore and delete, and nothing leav
   await expect(trips(page)).toContainText('Turned back early · 0 caught')
 
   await page.reload()
+  await expect(page.getByRole('button', { name: /^Lake Eola Ramp/ })).toBeVisible()
+  await page.waitForTimeout(800) // let the page finish loading its own forecast and map
   const afterReload = log.length
   await open(page)
   await trips(page).getByText('Details').click()
@@ -65,7 +67,7 @@ test('release 5: trips save, edit, back up, restore and delete, and nothing leav
   // Opening and using the journal asks no outside service for anything new.
   expect(before).toBeGreaterThan(0)
   await page.waitForTimeout(300)
-  expect(log.slice(afterReload).filter((r) => !/open-meteo|weather\.gov|fonts\.|tile|query\?|overpass/.test(r.url))).toEqual([])
+  expect(log.slice(afterReload)).toEqual([])
 })
 
 test('blocked storage keeps the entry on screen and says why', async ({ page }) => {

@@ -4,6 +4,7 @@ import { rating } from './scores.js'
 /**
  * The answer at the top of the page: should I go, why, and when next.
  * `area` means no launch is chosen, so only the weather can be judged, not the water.
+ * Go needs more than a good hour: the whole trip and the way back have to fit too.
  * @returns {{ tone: 'stop'|'caution'|'unknown'|'go', title: string, reason: string|null, next: string|null }}
  */
 export function decide(days, day, row, isNow, { area = false } = {}) {
@@ -27,7 +28,8 @@ export function decide(days, day, row, isNow, { area = false } = {}) {
   if (word === 'Poor') return { tone: 'caution', title: `Rough paddling${when}.`, reason: row.paddle.reasons.filter((r) => !r.good)[0]?.text ?? null, next }
   const base = `${word} paddling${area ? ' weather' : ''}`
   if (row.paddle.state === 'caution') return { tone: 'caution', title: `${base}${when}, with cautions.`, reason: `${top.title}. ${top.detail ?? ''}`.trim(), next }
-  return { tone: 'go', title: `${base}${when}.`, reason: fishing(row), next }
+  if (isNow && day.cutShort) return { tone: 'caution', title: `${base} now, but not for long.`, reason: `Around ${fmtTime(day.cutShort.at, day.tz, { short: true })}, ${day.cutShort.text}. That's too soon for your trip and the way back.`, next }
+  return { tone: word === 'Fair' ? 'caution' : 'go', title: `${base}${when}.`, reason: fishing(row), next }
 }
 
 function fishing(row) {
@@ -46,4 +48,20 @@ function nextWindow(days, day, nowRow) {
     return `Next window: ${label} ${fmtRange(w.from, w.to, d.tz)}. Start by ${fmtTime(w.leaveBy, d.tz, { short: true })}.`
   }
   return 'No suitable window found in the next 3 days.'
+}
+
+/** The verdict for a whole day at one place, judged over its best window. */
+export function decideDay(day) {
+  const w = day.best.paddle
+  if (!w) {
+    const lit = day.rows.filter((r) => r.paddle.issues.every((i) => i.id !== 'dark'))
+    const issues = lit.flatMap((r) => r.paddle.issues)
+    const why = issues.find((i) => i.level !== 'caution') ?? issues.sort((a, b) => (a.cap ?? 100) - (b.cap ?? 100))[0]
+    return { tone: 'stop', reason: `No good window${why ? `. ${why.title}` : ' long enough for your trip'}`, window: null }
+  }
+  const during = day.rows.filter((r) => r.t + 3600 > w.from && r.t < w.to)
+  const caution = during.flatMap((r) => r.paddle.issues)[0]
+  const top = during.reduce((a, b) => (b.paddle.score < a.paddle.score ? b : a))
+  const reason = caution?.title ?? top.paddle.reasons.find((r) => (w.low >= 60 ? r.good : !r.good))?.text ?? null
+  return { tone: caution || w.low < 60 ? 'caution' : 'go', reason, window: w }
 }

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchWeather } from './lib/weather/index.js'
 import { fetchAlerts } from './lib/alerts.js'
 import { fetchWaterBody, waterKind } from './lib/water.js'
-import { getJSON } from './lib/http.js'
+import { getSharedJSON } from './lib/http.js'
+import { candidates } from './lib/launches.js'
 
 const REFRESH = 30 * 60 * 1000
 const RETRY = 5 * 60 * 1000
@@ -45,8 +46,8 @@ export function usePlaceData(place, isSpot, now) {
     const marine = kind === 'great-lake' || kind === 'coast'
     await Promise.all([
       fetchWeather(place.lat, place.lon).then((weather) => put({ weather, status: 'ready' }), () => put({ status: 'error' })),
-      fetchAlerts(place.lat, place.lon, getJSON, { marine }).then((alerts) => put({ alerts })),
-      isSpot && fetchWaterBody(place, getJSON).then((water) => put({ water })),
+      fetchAlerts(place.lat, place.lon, getSharedJSON, { marine }).then((alerts) => put({ alerts })),
+      isSpot && fetchWaterBody(place, getSharedJSON).then((water) => put({ water })),
     ])
     // The place is identified by its key; a new object for the same place shouldn't reload.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -63,4 +64,35 @@ export function usePlaceData(place, isSpot, now) {
   }, [now, mine.weather, load])
 
   return { ...mine, reload: load }
+}
+
+/**
+ * Water readings and boating alerts for the launches being compared. The forecast is shared, because
+ * weather barely changes over a dozen miles. Returns null until every launch has been checked.
+ */
+export function useCompared(launches, areaAlerts, on) {
+  const list = useMemo(() => (on && launches ? candidates(launches) : []), [launches, on])
+  const key = list.map((p) => p.id).join()
+  const [checked, setChecked] = useState(null)
+  useEffect(() => {
+    if (!key) {
+      setChecked(null)
+      return
+    }
+    let live = true
+    Promise.all(
+      list.map(async (launch) => {
+        const kind = waterKind(launch)
+        const open = kind === 'great-lake' || kind === 'coast'
+        const [water, alerts] = await Promise.all([fetchWaterBody(launch, getSharedJSON), open ? fetchAlerts(launch.lat, launch.lon, getSharedJSON, { marine: true }) : null])
+        return { launch, water, alerts }
+      }),
+    ).then((found) => live && setChecked(found))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key])
+  // When a slower list adds launches, the earlier comparison stays up until the new one is ready.
+  return useMemo(() => (key ? (checked?.map((c) => ({ ...c, alerts: c.alerts ?? areaAlerts })) ?? null) : []), [key, checked, areaAlerts])
 }

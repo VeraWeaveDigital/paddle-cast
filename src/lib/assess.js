@@ -41,7 +41,10 @@ export function assessHour(h, prev, next, ctx) {
   else if (isStorm(prev?.weather_code) || isStorm(next?.weather_code)) add('block', 'storm-near', 'Thunderstorms within an hour', { detail: 'The forecast can be off by an hour. Wait at least 30 minutes after the last thunder.' })
 
   for (const a of alertsFor(ctx.alerts?.list ?? [], h.t, h.t + 3600)) {
-    add(a.blocks ? 'block' : 'caution', `alert-${a.id}`, a.event, { detail: 'National Weather Service alert.', cap: POOR_CAP, url: a.url })
+    const kind = ctx.water?.kind
+    if (a.surf && ['lake', 'large-lake', 'river'].includes(kind)) continue
+    if (a.surf && !kind) add('caution', `alert-${a.id}`, a.event, { detail: 'National Weather Service alert for open shorelines. Stay off the coast.', cap: 59, url: a.url })
+    else add(a.blocks ? 'block' : 'caution', `alert-${a.id}`, a.event, { detail: 'National Weather Service alert.', cap: POOR_CAP, url: a.url })
   }
   if (ctx.alerts?.status === 'error') add('caution', 'alerts-unchecked', "Official alerts couldn't be checked", { cap: UNVERIFIED_CAP, detail: 'Check weather.gov before you go.' })
 

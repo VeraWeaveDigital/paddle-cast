@@ -9,7 +9,7 @@ export function PlanSettings({ plan, onChange }) {
   return (
     <details className="card mt-4 p-4">
       <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center gap-x-2 text-[1rem] font-semibold">
-        Your trip <span className="font-normal text-ink-2">{hours(plan.tripHours)}, {hours(plan.marginHours)} to spare, {COMFORT[plan.comfort].label.toLowerCase()}</span>
+        Your trip <span className="font-normal text-ink-2">{hours(plan.tripHours)}, {hours(plan.marginHours)} to spare</span>
       </summary>
       <div className="mt-3 grid gap-4 sm:grid-cols-3">
         <label className="text-[0.9375rem] font-semibold">

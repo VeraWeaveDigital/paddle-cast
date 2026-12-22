@@ -104,6 +104,14 @@ describe('S09 official alerts', () => {
   it('blocks on warnings and small craft advisories', () => {
     for (const e of ['Severe Thunderstorm Warning', 'Small Craft Advisory', 'Flood Warning']) expect(active(e).paddle.state).toBe('blocked')
   })
+  it('keeps beach alerts on the coast and off inland lakes', () => {
+    const list = readAlerts(alert('Rip Current Statement', '2026-06-10T15:00:00Z', '2026-06-10T18:00:00Z'))
+    const at = (kind) => noon({}, { alerts: { status: 'ok', list }, ...(kind && { water: { kind, failed: [] } }) }).paddle
+    expect(at('lake').state).toBe('ok')
+    expect(at('coast').state).toBe('blocked')
+    expect(at('unknown').state).toBe('blocked')
+    expect(at(null)).toMatchObject({ state: 'caution', score: 59 })
+  })
   it('holds a watch to Poor', () => expect(active('Severe Thunderstorm Watch').paddle.score).toBeLessThan(40))
   it('ignores expired and unrelated alerts', () => {
     expect(noon({}, { alerts: { status: 'ok', list: readAlerts(alert('Flood Warning', '2026-06-10T10:00:00Z', '2026-06-10T14:00:00Z')) } }).paddle.state).toBe('ok')

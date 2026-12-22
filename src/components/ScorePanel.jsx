@@ -48,9 +48,9 @@ export function ScorePanel({ label, note, icon, of, color }) {
         <p className="mt-3 font-display text-[1.5rem] font-bold leading-tight">{of.state === 'unknown' ? 'Not enough data' : name === 'Too dark' ? 'After dark' : 'No score'}</p>
       ) : (
         <>
-          <p className="mt-2 font-display text-[3.25rem] font-bold leading-none tabular">
-            {score}
-            <span className="ml-1 text-[1rem] font-semibold text-ink-2"><span aria-hidden="true">/100</span><span className="sr-only"> out of 100</span></span>
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-1 font-display text-[3.25rem] font-bold leading-none tabular">
+            <span>{score}</span>
+            <span className="whitespace-nowrap text-[1rem] font-semibold text-ink-2"><span aria-hidden="true">/100</span><span className="sr-only"> out of 100</span></span>
           </p>
           <div className="threads mt-4" aria-hidden="true">
             {Array.from({ length: 20 }, (_, i) => (

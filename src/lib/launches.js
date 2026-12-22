@@ -184,3 +184,28 @@ export function listLakes(lakes, lat, lon, miles = RADIUS_MILES) {
   }
   return [...byName.values()].slice(0, 60)
 }
+
+const plain = (s) => (s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+
+/** The closest usable launch listed on this lake itself, or null. Never a guess from distance alone. */
+export function launchOn(lake, launches) {
+  return (
+    launches
+      .filter((p) => p.water && plain(p.water) === plain(lake.name) && !p.questionable && p.access !== 'restricted' && p.access !== 'closed')
+      .map((p) => ({ p, d: distMiles(lake.lat, lake.lon, p.lat, p.lon) }))
+      .filter((x) => x.d < 10)
+      .sort((a, b) => (a.p.access !== 'public') - (b.p.access !== 'public') || a.d - b.d)[0]?.p ?? null
+  )
+}
+
+/** The nearest launches worth comparing: open to all as far as we know, and one per water. */
+export function candidates(launches, max = 6) {
+  const open = launches.filter((p) => !p.questionable && (p.access === 'public' || p.access === 'unverified'))
+  const seen = new Set()
+  return [...open.filter((p) => p.access === 'public'), ...open.filter((p) => p.access !== 'public')]
+    .filter((p) => {
+      const key = plain(p.water) || p.id
+      return !seen.has(key) && seen.add(key)
+    })
+    .slice(0, max)
+}

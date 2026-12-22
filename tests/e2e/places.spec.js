@@ -73,9 +73,9 @@ test.describe('launches', () => {
     await openAt(page)
     await expect(list(page).getByRole('listitem')).toHaveCount(2)
     await expect(page.locator('body')).not.toContainText('Club Dock')
-    await page.getByRole('button', { name: /Lake Eola Ramp/ }).click()
-    await expect(page.getByRole('link', { name: 'Directions to Lake Eola Ramp in Google Maps' })).toHaveAttribute('href', /destination=28\.55\d*%2C-81\.37/)
-    await expect(page.getByRole('link', { name: 'Directions to Lake Eola Ramp in Apple Maps' })).toHaveAttribute('href', /maps\.apple\.com.*28\.55/)
+    await page.getByRole('button', { name: /^Lake Eola Ramp/ }).click()
+    await expect(list(page).getByRole('link', { name: 'Directions to Lake Eola Ramp in Google Maps' })).toHaveAttribute('href', /destination=28\.55\d*%2C-81\.37/)
+    await expect(list(page).getByRole('link', { name: 'Directions to Lake Eola Ramp in Apple Maps' })).toHaveAttribute('href', /maps\.apple\.com.*28\.55/)
     await page.getByLabel('Access').selectOption('restricted')
     await expect(page.getByRole('button', { name: /Club Dock/ })).toContainText('Restricted')
     await page.getByLabel('Access').selectOption('unverified')
@@ -93,11 +93,11 @@ test.describe('launches', () => {
       },
     })
     await openAt(page)
-    await page.getByRole('button', { name: /Ivanhoe/ }).click()
+    await page.getByRole('button', { name: /^Ivanhoe/ }).click()
     await expect(page.getByText('Still adding the community map')).toBeVisible()
     release()
-    await expect(page.getByRole('button', { name: /Eola Ramp/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Ivanhoe/ })).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.getByRole('button', { name: /^Eola Ramp/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /^Ivanhoe/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
   test('a failed list is named and never called empty', async ({ page }) => {
@@ -135,7 +135,7 @@ test.describe('launches', () => {
   test('choosing a launch checks that water, and back returns', async ({ page }) => {
     await mock(page)
     await openAt(page)
-    await page.getByRole('button', { name: /Econ River Landing/ }).click()
+    await page.getByRole('button', { name: /^Econ River Landing/ }).click()
     await page.getByRole('button', { name: 'Check conditions here' }).click()
     await expect(verdict(page)).toContainText('River or stream')
     await expect(verdict(page)).toContainText('River current and hazards unverified')
@@ -161,7 +161,7 @@ test('a Great Lakes launch uses waves and boating alerts from the water beside i
   })
   const go = async () => {
     await openAt(page, PLACES.duluth)
-    await page.getByRole('button', { name: /Lake Superior Ramp/ }).click()
+    await page.getByRole('button', { name: /^Lake Superior Ramp/ }).click()
     await page.getByRole('button', { name: 'Check conditions here' }).click()
     await expect(verdict(page)).toContainText('Great Lake')
   }

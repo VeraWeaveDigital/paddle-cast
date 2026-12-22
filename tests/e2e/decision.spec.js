@@ -109,12 +109,12 @@ test('trip length and spare time change the plan, and are remembered', async ({ 
   await openAt(page)
   // Nearly noon, hazards from 2 PM: a 2 hour trip with an hour to spare can't fit.
   await expect(page.getByRole('tab', { name: /Today/ })).toContainText('Ended')
-  await page.getByText('Your trip', { exact: false }).first().click()
+  await page.locator('summary', { hasText: 'Your trip' }).click()
   await page.getByLabel('Time on the water').selectOption('1')
   await expect(page.getByRole('tab', { name: /Today/ })).toContainText('Great')
   await expect(page.getByText(/Launch by 12 PM, ashore by 1 PM/).first()).toBeVisible()
   await page.reload()
-  await expect(page.getByText('1 hour, 1 hour to spare, relaxed')).toBeVisible()
+  await expect(page.getByText('1 hour, 1 hour to spare')).toBeVisible()
 })
 
 test('active official alerts lead, and a failed alert check is stated', async ({ page }) => {

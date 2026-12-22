@@ -62,3 +62,10 @@ export function fmtAge(seconds) {
   const h = Math.round(m / 60)
   return h < 48 ? `${h} hr ago` : `${Math.round(h / 24)} days ago`
 }
+
+/** "2 hr 10 min" */
+export function fmtSpan(seconds) {
+  const m = Math.max(0, Math.floor(seconds / 60))
+  const h = Math.floor(m / 60)
+  return [h > 0 && `${h} hr`, (m % 60 > 0 || h === 0) && `${m % 60} min`].filter(Boolean).join(' ')
+}

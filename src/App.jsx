@@ -3,12 +3,12 @@ import { weatherCredit } from './lib/weather/index.js'
 import { findPlaces, getPosition, loadWaterNearby, reverseName } from './lib/api.js'
 import { buildDay, currentRowIndex, STALE_AFTER } from './lib/model.js'
 import { decide } from './lib/decision.js'
-import { fmtAge, fmtDay, fmtTime, fmtWeekday, wall } from './lib/time.js'
+import { fmtAge, fmtDay, fmtSpan, fmtTime, fmtWeekday, wall } from './lib/time.js'
 import { rating } from './lib/scores.js'
 import { isFreezing } from './lib/cold.js'
 import { DEFAULT_PLAN, load, MODEL_VERSION, save } from './lib/settings.js'
 import { RADIUS_MILES } from './lib/launches.js'
-import { useNow, usePlaceData } from './usePlaceData.js'
+import { useCompared, useNow, usePlaceData } from './usePlaceData.js'
 import { Mark, VeraWeaveCredit } from './components/Brand.jsx'
 import { LocationPicker } from './components/LocationPicker.jsx'
 import { Reasons, RatingChip, ScorePanel } from './components/ScorePanel.jsx'
@@ -19,6 +19,8 @@ import { SpotCard } from './components/SpotCard.jsx'
 import { BestTimes, PlanSettings } from './components/Plan.jsx'
 import { TabPanel, Tabs } from './components/Tabs.jsx'
 import { Sheet } from './components/Sheet.jsx'
+import { BestPlaces } from './components/BestPlaces.jsx'
+import { ToneChip, TONES } from './components/Tone.jsx'
 import { FrozenScene } from './components/FrozenScene.jsx'
 import { Pin, Refresh, Paddle, Fish } from './components/icons.jsx'
 
@@ -118,6 +120,10 @@ export default function App() {
     [weather, place, plan, alerts, water, now],
   )
 
+  // Compare launches on the first day with a usable window. With none, there is nothing to send anyone to.
+  const planDay = days?.find((d) => d.best.paddle)
+  const compared = useCompared(nearby?.launches, alerts, !spot && !!planDay)
+
   const picker = { onGps: useGps, onSearch: searchFor, onChoose: (c) => goTo({ ...c, source: 'zip' }), choices, busy, error: pickError }
   if (!loc) return <Welcome {...picker} />
 
@@ -176,7 +182,7 @@ export default function App() {
   return (
     <div className="min-h-dvh pb-[env(safe-area-inset-bottom)]">
       <a href="#decision" className="skip">Skip to conditions</a>
-      <p className="sr-only" role="status">{decision && status !== 'loading' ? `${place.name}. ${decision.title}` : ''}</p>
+      <p className="sr-only" role="status">{decision && status !== 'loading' ? `${place.name}. ${TONES[decision.tone].word}. ${decision.title}` : ''}</p>
       <header className={`border-b border-[var(--line)] pt-[env(safe-area-inset-top)] ${decision?.tone === 'go' ? 'weave' : 'bg-deep'}`}>
         <div className="mx-auto max-w-5xl px-4 py-3 sm:px-6">
           <div className="flex items-center justify-between gap-3">
@@ -208,10 +214,11 @@ export default function App() {
                 </p>
               )}
               {stale && status === 'loading' && <p role="status" className="mt-2 text-[0.9375rem] text-ink-2">Getting a fresh forecast.</p>}
-              <Verdict decision={decision} />
-              {!spot && <p className="mt-3 text-[0.9375rem] text-ink-2">This is for the area. <a className="text-teal-soft underline underline-offset-2" href="#water-h">Pick a launch</a> to check its water.</p>}
+              <Verdict decision={decision} sun={today.sun} now={now} />
+              {!spot && planDay && <BestPlaces weather={weather} day={planDay} compared={compared} looking={!nearby || nearby.community === 'loading'} plan={plan} now={now} onSpot={chooseSpot} />}
+              {!spot && <p className="mt-3 text-[0.9375rem]"><a className="inline-flex min-h-[44px] items-center text-teal-soft underline underline-offset-2" href="#water-h">See the map and all launches</a></p>}
               {nowRow && (
-                <div className="mt-5 grid grid-cols-1 gap-3 min-[22.5em]:grid-cols-2">
+                <div className="mt-4 grid grid-cols-1 gap-3 min-[22.5em]:grid-cols-2">
                   <ScorePanel label="Paddle" icon={<Paddle width={18} height={18} />} color="#00B8D4" of={nowRow.paddle} />
                   <ScorePanel label="Bite" icon={<Fish width={18} height={18} />} color="#7EA9FF" of={nowRow.bite} note={nowRow.bite.score != null && 'Rough guess, not your odds of a catch.'} />
                 </div>
@@ -310,24 +317,15 @@ export default function App() {
   )
 }
 
-const TONES = {
-  stop: { border: 'border-poor', text: 'text-poor', word: 'Warning' },
-  caution: { border: 'border-fair', text: 'text-fair', word: 'Caution' },
-  unknown: { border: 'border-fair', text: 'text-fair', word: 'Not enough data' },
-  go: { border: 'border-teal', text: 'text-teal-soft', word: null },
-}
-
-function Verdict({ decision: d }) {
-  const tone = TONES[d.tone]
+function Verdict({ decision: d, sun, now }) {
+  const light = sun.dawn && sun.dusk && (now < sun.dawn ? `${fmtSpan(sun.dawn - now)} until first light` : now < sun.dusk ? `${fmtSpan(sun.dusk - now)} until last light` : null)
   return (
-    <div className={`mt-3 border-l-4 pl-4 ${tone.border}`}>
-      {tone.word && (
-        <p className={`flex items-center gap-1.5 text-[1rem] font-bold ${tone.text}`}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5 2.5 20h19Z" /><path d="M12 10v4.5M12 17.2v.1" /></svg>
-          {tone.word}
-        </p>
-      )}
-      <h1 className="max-w-[22ch] text-[1.75rem] font-bold leading-[1.12] sm:text-[2.375rem]">{d.title}</h1>
+    <div className={`mt-3 border-l-4 pl-4 ${TONES[d.tone].border}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <ToneChip tone={d.tone} big />
+        {light && <p className="text-[1rem] font-semibold tabular">{light}</p>}
+      </div>
+      <h1 className="mt-2.5 max-w-[24ch] text-[1.75rem] font-bold leading-[1.12] sm:text-[2.375rem]">{d.title}</h1>
       {d.reason && <p className="mt-2 max-w-[56ch] text-[1rem]">{d.reason}</p>}
       {d.next && <p className="mt-2 max-w-[56ch] text-[1rem] text-ink-2 tabular">{d.next}</p>}
     </div>
@@ -346,7 +344,7 @@ function HourDetail({ day, row, index, isNow, onSelect, onNow }) {
       </div>
       <dl className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-2 text-[1rem]">
         {[['Paddle', row.paddle], ['Bite', row.bite]].map(([k, s]) => (
-          <div key={k} className="flex items-center gap-2"><dt className="font-semibold">{k}</dt><dd className="flex items-center gap-2 tabular">{s.score}<RatingChip of={s} /></dd></div>
+          <div key={k} className="flex flex-wrap items-center justify-center gap-2"><dt className="font-semibold">{k}</dt><dd className="flex flex-wrap items-center gap-2 tabular">{s.score}<RatingChip of={s} /></dd></div>
         ))}
       </dl>
       {row.paddle.reasons.length > 0 && (

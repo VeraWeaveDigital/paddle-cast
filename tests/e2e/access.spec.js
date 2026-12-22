@@ -15,7 +15,7 @@ test('no accessibility violations on any main screen', async ({ page }) => {
   await page.goto('/')
   await check(page)
   await openAt(page)
-  await page.getByRole('button', { name: /Econ River Landing/ }).click()
+  await page.getByRole('button', { name: /^Econ River Landing/ }).click()
   await check(page)
   await page.getByRole('button', { name: 'Check conditions here' }).click()
   await expect(verdict(page)).toContainText('No matching gauge')
@@ -38,7 +38,7 @@ for (const [w, h] of [[320, 568], [360, 740], [390, 844], [430, 932], [844, 390]
     await page.setViewportSize({ width: w, height: h })
     await mock(page)
     await openAt(page, { ...PLACES.orlando, name: 'Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch, FL' })
-    await page.getByRole('button', { name: /Lake Eola Ramp/ }).click()
+    await page.getByRole('button', { name: /^Lake Eola Ramp/ }).click()
     await noSideways(page)
     // Nothing is cut off inside the score cards or the place name.
     expect(await page.locator('#decision .card, header button').evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.slice(0, 60)))).toEqual([])
@@ -49,7 +49,7 @@ test('still fits with text at 200%', async ({ page }) => {
   await mock(page)
   await openAt(page)
   await page.addStyleTag({ content: 'html{font-size:200%}' })
-  await page.getByRole('button', { name: /Lake Eola Ramp/ }).click()
+  await page.getByRole('button', { name: /^Lake Eola Ramp/ }).click()
   await noSideways(page)
 })
 

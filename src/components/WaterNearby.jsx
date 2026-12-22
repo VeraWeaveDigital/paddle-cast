@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import L from 'leaflet'
 import { appleMapsUrl, googleMapsUrl } from '../lib/geo.js'
+import { launchOn } from '../lib/launches.js'
 import { fmtAge } from '../lib/time.js'
 import { TabPanel, Tabs } from './Tabs.jsx'
 import { Directions } from './icons.jsx'
@@ -8,15 +9,17 @@ import { Directions } from './icons.jsx'
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const launchSvg =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0B1426" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M7 17 17 7"/><ellipse cx="18.6" cy="5.4" rx="1.9" ry="3.4" transform="rotate(45 18.6 5.4)" fill="#0B1426"/><ellipse cx="5.4" cy="18.6" rx="1.9" ry="3.4" transform="rotate(45 5.4 18.6)" fill="#0B1426"/></svg>'
-const miles = (m) => (m < 0.1 ? '< 0.1 mi' : `${m < 10 ? m.toFixed(1) : Math.round(m)} mi`)
+export const miles = (m) => (m < 0.1 ? '< 0.1 mi' : `${m < 10 ? m.toFixed(1) : Math.round(m)} mi`)
 
 const HINTS = { closed: 'Listed as closed', restricted: 'Restricted', unverified: 'Unverified access' }
 
 /** What to know before driving there, in one line. */
-function subline(p) {
+export function subline(p) {
   if (!p.access) return p.type
   return [p.facility === 'ramp' ? 'Boat ramp' : 'Carry-in', p.water && !p.name.toLowerCase().includes(p.water.toLowerCase()) && p.water, p.fee && 'Fee', HINTS[p.access]].filter(Boolean).join(' · ')
 }
+
+const twoFingers = () => window.matchMedia('(pointer: coarse)').matches
 
 function MapView({ loc, items, activeId, onPick, off }) {
   const [tilesFailed, setTilesFailed] = useState(false)
@@ -30,7 +33,7 @@ function MapView({ loc, items, activeId, onPick, off }) {
   const markers = useRef(new Map())
 
   useEffect(() => {
-    const m = L.map(box.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, tap: true })
+    const m = L.map(box.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, dragging: !twoFingers() })
     // OpenStreetMap's standard tiles, recolored to night tones in CSS so the map sits in the navy UI.
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -66,7 +69,13 @@ function MapView({ loc, items, activeId, onPick, off }) {
           ? L.divIcon({ className: `pin-launch ${off || p.access !== 'public' ? 'is-off' : ''}`, html: `<span>${launchSvg}</span>`, iconSize: [30, 30], iconAnchor: [15, 34], popupAnchor: [0, -30] })
           : L.divIcon({ className: 'pin-water', html: '<span></span>', iconSize: [14, 14], popupAnchor: [0, -8] })
       const mk = L.marker([p.lat, p.lon], { icon, title: p.name, keyboard: false, riseOnHover: true })
-      mk.bindPopup(`<strong>${esc(p.name)}</strong><br><span style="color:#B4BED0">${esc(subline(p))} · ${esc(miles(p.mi))}</span><br>Details are in the list below.`)
+      const to = p.access ? p : p.launch
+      const link = (url, name) => `<a class="pop-dir" href="${esc(url)}" target="_blank" rel="noopener" aria-label="Directions to ${esc(to.name)} in ${name}">${name}</a>`
+      mk.bindPopup(
+        `<strong>${esc(p.name)}</strong><br><span class="pop-sub">${esc(subline(p))} · ${esc(miles(p.mi))}</span>` +
+          (to ? `<span class="pop-sub">${p.access ? 'Directions' : `Directions to ${esc(to.name)}`}</span><span class="pop-row">${link(googleMapsUrl(to.lat, to.lon), 'Google Maps')}${link(appleMapsUrl(to.lat, to.lon), 'Apple Maps')}</span>` : '<span class="pop-sub">No launch listed on this water.</span>'),
+        { minWidth: 210, autoPanPadding: [12, 12] },
+      )
       mk.on('click', () => pick.current(p.id))
       mk.addTo(layer.current)
       markers.current.set(p.id, mk)
@@ -93,6 +102,7 @@ function MapView({ loc, items, activeId, onPick, off }) {
 
   return (
     <div className="relative">
+      {twoFingers() && <p className="px-2.5 pb-2 pt-1 text-[0.9375rem] text-ink-2">Tap a pin for directions. Use two fingers to move the map.</p>}
       <div ref={box} className="h-[300px] w-full sm:h-[380px]" role="region" aria-label="Map. Everything on it is also in the list below." />
       {tilesFailed && (
         <p role="status" className="absolute inset-x-3 bottom-8 z-[1000] rounded-xl bg-navy/90 px-3 py-2 text-[0.9375rem]">The map background didn't load. The list below still works.</p>
@@ -108,7 +118,7 @@ const ACCESS = [
   ['restricted', 'Restricted or closed', (p) => p.access === 'restricted' || p.access === 'closed'],
 ]
 
-function MapChoice({ p }) {
+export function MapChoice({ p }) {
   const cls = 'btn btn-quiet flex-1 basis-[9.5rem] whitespace-nowrap !px-3'
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label={`Directions to ${p.name}`}>
@@ -131,7 +141,13 @@ function Details({ p, isSpot, onSpot }) {
         </ul>
       )}
       <button type="button" className="btn btn-primary w-full" onClick={() => onSpot(p)} disabled={isSpot}>{isSpot ? 'Showing conditions here' : 'Check conditions here'}</button>
-      <MapChoice p={p} />
+      {p.access ? (
+        <MapChoice p={p} />
+      ) : p.launch ? (
+        <div><p className="mb-2">Directions to {p.launch.name}, the closest launch listed on this water.{p.launch.access !== 'public' && ' Access there is unverified.'}</p><MapChoice p={p.launch} /></div>
+      ) : (
+        <p>No launch is listed on this water, so there's nowhere we can send you for directions.</p>
+      )}
       {p.source && (
         <p className="text-[0.875rem]">
           Source: {p.source.url ? <a className="underline underline-offset-2" href={p.source.url} target="_blank" rel="noopener">{p.source.name}</a> : p.source.name}, downloaded {day(p.source.imported)}.
@@ -171,7 +187,7 @@ export function WaterNearby({ loc, water, radius, onRadius, onRetry, spot, onSpo
   const [showAll, setShowAll] = useState(false)
 
   const launches = useMemo(() => water?.launches ?? [], [water])
-  const lakes = useMemo(() => water?.lakes ?? [], [water])
+  const lakes = useMemo(() => (water?.lakes ?? []).map((w) => ({ ...w, launch: launchOn(w, launches) })), [water, launches])
   // Most states have no official list, so without any public listings start with what there is and say so.
   const shownAccess = access ?? ACCESS.find(([, , is]) => launches.some(is))?.[0] ?? 'public'
   const isShown = ACCESS.find(([k]) => k === shownAccess)[2]

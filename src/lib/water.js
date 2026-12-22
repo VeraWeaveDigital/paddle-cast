@@ -54,10 +54,13 @@ export function usableReadings(json, { lat, lon, min, max, now = Date.now() / 10
 }
 
 async function nearest(param, limits, spot, kind, getJSON) {
-  const dLat = NEAR_MILES / 69
+  // Snapped to a quarter degree so launches near each other ask for the same box and share the answer.
+  const snap = (v) => Math.round(v * 4) / 4
+  const dLat = NEAR_MILES / 69 + 0.13
   const dLon = dLat / Math.cos((spot.lat * Math.PI) / 180)
-  const bbox = [spot.lon - dLon, spot.lat - dLat, spot.lon + dLon, spot.lat + dLat].map((v) => v.toFixed(3)).join(',')
-  const list = usableReadings(await getJSON(`${USGS}/latest-continuous/items?f=json&parameter_code=${param}&bbox=${bbox}&limit=200`), { ...spot, ...limits })
+  const [lat, lon] = [snap(spot.lat), snap(spot.lon)]
+  const bbox = [lon - dLon, lat - dLat, lon + dLon, lat + dLat].map((v) => v.toFixed(3)).join(',')
+  const list = usableReadings(await getJSON(`${USGS}/latest-continuous/items?f=json&parameter_code=${param}&bbox=${bbox}&limit=500`), { ...spot, ...limits })
   const ids = [...new Set(list.map((r) => r.id))].slice(0, 5)
   const sites = await Promise.all(ids.map((id) => getJSON(`${USGS}/monitoring-locations/items/${id}?f=json`).catch(() => null)))
   let nearby = null
@@ -115,7 +118,7 @@ export async function fetchWaterBody(spot, getJSON) {
   const f = (r) => (r ? { ...r, fahrenheit: r.value * 1.8 + 32 } : null)
   let gauge = null
   if (flow?.same) {
-    const since = new Date(Date.now() - 27 * 3600000).toISOString().slice(0, 19) + 'Z'
+    const since = new Date(Date.now() - 27 * 3600000).toISOString().slice(0, 13) + ':00:00Z'
     const past = await attempt('river trend', getJSON(`${USGS}/continuous/items?f=json&monitoring_location_id=${flow.same.id}&parameter_code=00060&time=${since}/..&limit=400`))
     gauge = { ...flow.same, change: flowChange(past) }
   }

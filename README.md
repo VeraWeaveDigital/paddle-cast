@@ -2,10 +2,13 @@
 
 Local kayaking and fishing conditions on your phone. Pick a spot by GPS or zip code and get:
 
+- **Go, Caution or Avoid** right now, why, and how long until last light
+- The best three nearby launches to consider, with directions
 - **Paddle Score** and **Bite Score** for every hour, with the reasons behind them
 - Wind, gusts, barometric pressure trend, air temperature, sky and rain chance
 - Solunar feeding windows (major and minor), sunrise and sunset, moon phase
 - A map of nearby lakes and boat launches with one-tap directions
+- A private trip journal that stays on the device
 
 A VeraWeave product.
 
@@ -20,6 +23,7 @@ All free and keyless, called straight from the browser:
 - OpenStreetMap standard tiles, recolored for the dark theme
 - [suncalc](https://github.com/mourner/suncalc) for sun and moon math
 
+- [National Weather Service](https://www.weather.gov/) alerts and waves, and [USGS](https://waterdata.usgs.gov/) water readings
 - Official launch lists from state agencies and the Bureau of Land Management, listed in `src/lib/launchSources.js`
 
 ## Swapping the weather service
@@ -37,6 +41,10 @@ See `.env.example`.
 npm install
 npm run dev
 npm run build   # outputs dist/
+npm test        # scoring, data and provider tests
+npm run test:e2e # the app in a real browser, with recorded answers
 ```
+
+See `docs/` for the scoring rules, launch data, outside services and QA matrix.
 
 Built with Vite, React, Tailwind CSS and Leaflet.

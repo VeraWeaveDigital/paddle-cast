@@ -141,6 +141,10 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .leaflet-popup-content { margin: 12px 14px; font-size: 14px; line-height: 1.4; }
 .leaflet-popup-close-button { color: var(--color-ink-2) !important; }
 
+.leaflet-popup-content .pop-sub { display: block; margin-top: 2px; color: var(--color-ink-2); }
+.leaflet-popup-content .pop-row { display: flex; gap: 8px; margin-top: 8px; }
+.leaflet-popup-content a.pop-dir { flex: 1; display: grid; place-items: center; min-height: 44px; padding: 0 10px; border-radius: 999px; white-space: nowrap; background: var(--color-teal); color: var(--color-navy); font-weight: 700; text-decoration: none; }
+
 .pin-launch, .pin-water, .pin-you { background: none; border: none; }
 .pin-launch span {
   display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50% 50% 50% 4px;

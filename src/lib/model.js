@@ -37,6 +37,7 @@ export function buildDay(weather, place, dayIndex, o = {}) {
   })
 
   const plan = { tripHours: o.tripHours ?? 2, marginHours: o.marginHours ?? 1, first: sun.dawn, last: sun.dusk }
+  const nowIdx = rows.findIndex((r) => now >= r.t && now < r.t + 3600)
   const from = dayIndex === 0 ? now : 0
   const temps = rows.map((r) => r.temperature_2m).filter((t) => t != null)
   return {
@@ -53,9 +54,23 @@ export function buildDay(weather, place, dayIndex, o = {}) {
     best: { paddle: bestWindow(rows, { ...plan, now: from }), bite: bestWindow(rows, { ...plan, key: 'bite', now: from }) },
     // Whether the day had a window at all, so an evening visitor hears "ended", not "none".
     hadWindow: !!bestWindow(rows, plan),
+    // What gets in the way of a full trip and the way back, if you left right now. Null when nothing does.
+    cutShort: nowIdx < 0 ? null : tripProblem(rows.slice(nowIdx), now + (plan.tripHours + plan.marginHours) * 3600, sun.dusk),
     hi: temps.length ? Math.max(...temps) : null,
     lo: temps.length ? Math.min(...temps) : null,
   }
+}
+
+function tripProblem(rows, back, dusk) {
+  let expected = rows[0].t
+  for (const r of rows) {
+    if (r.t >= back) return null
+    if (r.t !== expected) return { at: expected, text: 'part of the forecast is missing' }
+    if (r.paddle.score == null || r.paddle.score < 40) return dusk && r.t + 3600 > dusk ? { at: dusk, text: 'it gets too dark' } : { at: r.t, text: (r.paddle.reasons.find((x) => !x.good)?.text ?? 'conditions get rough').replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) }
+    if (dusk && back > dusk && r.t + 3600 > dusk) return { at: dusk, text: 'it gets too dark' }
+    expected = r.t + 3600
+  }
+  return { at: expected, text: 'the day ends' }
 }
 
 export const currentRowIndex = (day, now = Date.now() / 1000) => day.rows.findIndex((r) => now >= r.t && now < r.t + 3600)

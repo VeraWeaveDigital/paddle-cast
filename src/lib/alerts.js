@@ -4,6 +4,8 @@
 const RELEVANT =
   /tornado|thunderstorm|flood|hurricane|tropical|surge|gale|storm|small craft|seas|marine|wind|fog|ice|freez|blizzard|snow|squall|cold|heat|surf|rip current|beach|lakeshore|dust|tsunami|low water|brisk/i
 /** Advisories that already mean "not in a small boat". Every relevant Warning blocks too. */
+/** Hazards of open shorelines. They say nothing about an inland lake that shares the county. */
+const SURF = /rip current|surf|beach|lakeshore|surge/i
 const BLOCKING = /small craft|lake wind|wind advisory|brisk wind|dense fog advisory|rip current|high surf|flood advisory/i
 
 export function readAlerts(json) {
@@ -19,6 +21,7 @@ export function readAlerts(json) {
       from,
       to,
       blocks: /warning$/i.test(p.event) || BLOCKING.test(p.event),
+      surf: SURF.test(p.event),
       headline: p.headline ?? p.event,
       area: p.areaDesc ?? '',
       url: 'https://www.weather.gov/alerts',
