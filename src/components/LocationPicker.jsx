@@ -32,7 +32,7 @@ export function LocationPicker({ onGps, onSearch, onChoose, choices, busy, error
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'pick-error' : undefined}
         />
-        <button className="btn btn-quiet shrink-0 !rounded-[14px] !min-h-[48px]" disabled={!!busy || !zip.trim()}>
+        <button className="btn btn-quiet shrink-0 !rounded-[14px] !min-h-[48px]" disabled={busy === 'zip' || !zip.trim()}>
           {busy === 'zip' ? 'Looking…' : 'Go'}
         </button>
       </form>

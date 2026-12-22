@@ -9,6 +9,7 @@ Local kayaking and fishing conditions on your phone. Pick a spot by GPS or zip c
 - Solunar feeding windows (major and minor), sunrise and sunset, moon phase
 - A map of nearby lakes and boat launches with one-tap directions
 - A private trip journal that stays on the device
+- Opens on your current location when you allow it, with zip code or town search as the other way in
 
 A VeraWeave product.
 

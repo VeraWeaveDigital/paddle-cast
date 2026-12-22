@@ -8,6 +8,7 @@ import { rating } from './lib/scores.js'
 import { isFreezing } from './lib/cold.js'
 import { DEFAULT_PLAN, load, MODEL_VERSION, save } from './lib/settings.js'
 import { RADIUS_MILES } from './lib/launches.js'
+import { distMiles } from './lib/geo.js'
 import { useCompared, useNow, usePlaceData } from './usePlaceData.js'
 import { Mark, VeraWeaveCredit } from './components/Brand.jsx'
 import { LocationPicker } from './components/LocationPicker.jsx'
@@ -40,9 +41,20 @@ const savedPlace = () => {
   return Number.isFinite(l?.lat) && Number.isFinite(l?.lon) ? l : null
 }
 
+// Every visit starts from where the visitor is now. Their last GPS spot can show while we check;
+// a place they looked up is only a fallback, so it never passes for where they are.
+const lastPlace = savedPlace()
+const MOVED_MILES = 1
+const LOC_NOTES = {
+  checking: 'Checking where you are now…',
+  here: 'Your current location',
+  fallback: "We couldn't get your location, so this is the last place you saw.",
+}
+
 export default function App() {
   const now = useNow()
-  const [loc, setLoc] = useState(() => (linkedZip ? null : savedPlace()))
+  const [loc, setLoc] = useState(() => (!linkedZip && lastPlace?.source === 'gps' ? lastPlace : null))
+  const [locNote, setLocNote] = useState(() => (loc ? 'checking' : null))
   const [spot, setSpot] = useState(null)
   const [radius, setRadius] = useState(RADIUS_MILES)
   const [nearby, setNearby] = useState(null)
@@ -63,6 +75,7 @@ export default function App() {
   const goTo = useCallback((l, { remember = true } = {}) => {
     if (remember) save('location.v1', l)
     setLoc(l)
+    setLocNote(l.source === 'gps' ? 'here' : null)
     setSpot(null)
     setRadius(RADIUS_MILES)
     setNearby(null)
@@ -101,9 +114,42 @@ export default function App() {
       }),
     [pick, goTo],
   )
+  // Asking for the position is what makes the browser show its permission question.
+  const locateOnOpen = useCallback(
+    () =>
+      pick('gps', async (current) => {
+        try {
+          const p = await getPosition()
+          if (!current()) return
+          if (lastPlace?.source === 'gps' && distMiles(p.lat, p.lon, lastPlace.lat, lastPlace.lon) < MOVED_MILES) {
+            setLoc((l) => l ?? lastPlace)
+            return setLocNote('here')
+          }
+          const name = (await reverseName(p.lat, p.lon)) || 'Your location'
+          if (current()) goTo({ ...p, name, source: 'gps' })
+        } catch (e) {
+          if (!lastPlace) throw e
+          if (!current()) return
+          setLoc(lastPlace)
+          setLocNote('fallback')
+        }
+      }),
+    [pick, goTo],
+  )
   useEffect(() => {
     if (linkedZip) searchFor(linkedZip, { remember: false })
-  }, [searchFor])
+    else locateOnOpen()
+  }, [searchFor, locateOnOpen])
+  // Once someone starts doing something else, a late position must not move the page under them.
+  const stopLocating = () => {
+    search.current++
+    setBusy(null)
+    setLocNote((n) => (n === 'checking' ? null : n))
+  }
+  const openSheet = (name) => {
+    stopLocating()
+    setOpen(name)
+  }
 
   const [nearbyTry, setNearbyTry] = useState(0)
   useEffect(() => {
@@ -125,7 +171,7 @@ export default function App() {
   const compared = useCompared(nearby?.launches, alerts, !spot && !!planDay)
 
   const picker = { onGps: useGps, onSearch: searchFor, onChoose: (c) => goTo({ ...c, source: 'zip' }), choices, busy, error: pickError }
-  if (!loc) return <Welcome {...picker} />
+  if (!loc) return <Welcome {...picker} last={linkedZip ? null : lastPlace} onLast={() => { stopLocating(); goTo(lastPlace) }} />
 
   const today = days?.[0]
   const nowRow = today?.rows[currentRowIndex(today, now)]
@@ -147,6 +193,7 @@ export default function App() {
   }
 
   const chooseSpot = (p) => {
+    stopLocating()
     setSpot(p)
     setSelectedAt(null)
     setDayIndex(0)
@@ -190,11 +237,14 @@ export default function App() {
               <Mark size={34} />
               <span className="font-display text-[1.125rem] font-bold leading-tight tracking-tight">Paddle &amp; Cast</span>
             </div>
-            <button type="button" className="btn btn-quiet shrink-0 !px-3.5" onClick={() => setOpen('trips')}>My Trips</button>
+            <button type="button" className="btn btn-quiet shrink-0 !px-3.5" onClick={() => openSheet('trips')}>My Trips</button>
           </div>
-          <button type="button" className="btn btn-quiet mt-3 w-full !justify-start !px-3.5 text-left" onClick={() => setOpen('place')}>
+          <button type="button" className="btn btn-quiet mt-3 w-full !justify-start !px-3.5 text-left" onClick={() => openSheet('place')}>
             <Pin width={18} height={18} className="shrink-0 text-teal-soft" />
-            <span className="flex-1 py-1.5 leading-tight [overflow-wrap:anywhere]">{loc.name}</span>
+            <span className="flex-1 py-1.5 leading-tight [overflow-wrap:anywhere]">
+              {loc.name}
+              {locNote && <span className="mt-1 block font-sans text-[0.9375rem] font-normal leading-snug text-ink-2">{LOC_NOTES[locNote]}</span>}
+            </span>
             <span className="shrink-0 font-sans font-normal text-teal-soft">Change</span>
           </button>
         </div>
@@ -358,7 +408,7 @@ function HourDetail({ day, row, index, isNow, onSelect, onNow }) {
   )
 }
 
-function Welcome(props) {
+function Welcome({ last, onLast, ...props }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <main className="weave flex flex-1 flex-col pt-[env(safe-area-inset-top)]">
@@ -369,7 +419,9 @@ function Welcome(props) {
             Know when to go and where to launch. Wind, weather and warnings for kayaking and kayak fishing near you.
           </p>
           <div className="card mt-8 p-5">
+            {props.busy === 'gps' && <p role="status" className="mb-4 text-[1rem]">Finding where you are. If your browser asks, choose Allow to see conditions around you.</p>}
             <LocationPicker {...props} />
+            {last && <button type="button" className="btn btn-quiet mt-4 w-full" onClick={onLast}>Show {last.name} instead</button>}
           </div>
           <p className="mt-4 text-[0.9375rem] text-ink-2">Your location is saved only on this device. It is sent to the weather, water, map and place-name services that power the app, and nowhere else.</p>
         </div>
