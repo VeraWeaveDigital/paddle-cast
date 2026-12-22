@@ -34,25 +34,23 @@ export function Reasons({ list }) {
 export function ScorePanel({ label, note, icon, of, color }) {
   const { score, reasons } = of
   const filled = Math.round((score ?? 0) / 5)
-  const name = scoreLabel(of).word
+  const r = scoreLabel(of)
   return (
     <section aria-label={`${label} Score`} className="card flex flex-col p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-        <h2 className="flex items-center gap-2 text-[1rem] font-semibold text-ink">
-          <span style={{ color }}>{icon}</span>
-          {label}
-        </h2>
-        <RatingChip of={of} />
-      </div>
+      <h2 className="flex items-center gap-2 text-[1rem] font-semibold text-ink">
+        <span className="badge" style={{ color }}>{icon}</span>
+        {label}
+      </h2>
       {score == null ? (
-        <p className="mt-3 font-display text-[1.5rem] font-bold leading-tight">{of.state === 'unknown' ? 'Not enough data' : name === 'Too dark' ? 'After dark' : 'No score'}</p>
+        <p className={`mt-3 font-display text-[1.375rem] font-bold leading-tight ${TONE[r.tone]}`}>{of.state === 'unknown' ? 'Not enough data' : `No score. ${r.word}.`}</p>
       ) : (
         <>
-          <p className="mt-2 flex flex-wrap items-baseline gap-x-1 font-display text-[3.25rem] font-bold leading-none tabular">
+          <p className="mt-3 flex flex-wrap items-baseline gap-x-1 font-display text-[3.25rem] font-bold leading-none tabular">
             <span>{score}</span>
             <span className="whitespace-nowrap text-[1rem] font-semibold text-ink-2"><span aria-hidden="true">/100</span><span className="sr-only"> out of 100</span></span>
           </p>
-          <div className="threads mt-4" aria-hidden="true">
+          <p className={`mt-1 font-display text-[1.0625rem] font-bold ${TONE[r.tone]}`}>{r.word}</p>
+          <div className="threads mt-3" aria-hidden="true">
             {Array.from({ length: 20 }, (_, i) => (
               <i key={i} style={i < filled ? { background: color, opacity: 0.55 + (i / 20) * 0.45 } : undefined} />
             ))}

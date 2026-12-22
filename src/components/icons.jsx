@@ -39,3 +39,31 @@ export const Fish = (p) => (
 export const Launch = (p) => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0B1426" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true" {...p}><path d="M3 15c2 2 4 2 6 0s4-2 6 0 4 2 6 0" /><path d="M5 10h14l-2 3H7Z" fill="#0B1426" /></svg>
 )
+export const Clock = (p) => (
+  <svg {...base} {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></svg>
+)
+export const Map = (p) => (
+  <svg {...base} {...p}><path d="m3 6.5 6-2.5 6 2.5 6-2.500v13.500L15 20l-6-2.500L3 20Z" /><path d="M9 4v13.500M15 6.500V20" /></svg>
+)
+export const Book = (p) => (
+  <svg {...base} {...p}><path d="M5 4.500A1.5 1.5 0 0 1 6.5 3H19v18H6.500A1.5 1.5 0 0 1 5 19.500Z" /><path d="M5 17.500h14M9 7.500h6M9 11h4" /></svg>
+)
+export const Chevron = (p) => (
+  <svg {...base} strokeWidth={2.2} {...p}><path d="m9 5 7 7-7 7" /></svg>
+)
+export const Ramp = (p) => (
+  <svg {...base} {...p}><path d="M3 5h3l12 9H3Z" /><path d="M3 19c2 1.6 4 1.6 6 0s4-1.6 6 0 4 1.6 6 0" /></svg>
+)
+export const Waves = (p) => (
+  <svg {...base} {...p}><path d="M3 8c2 1.8 4 1.8 6 0s4-1.8 6 0 4 1.8 6 0M3 15c2 1.8 4 1.8 6 0s4-1.8 6 0 4 1.8 6 0" /></svg>
+)
+const cloud = 'M7 18.500a4 4 0 0 1-.4-8 5.5 5.5 0 0 1 10.6-.6 4.3 4.3 0 0 1-.2 8.600Z'
+/** Weather code -> a small picture of the sky. */
+export function Sky({ code, dark, ...p }) {
+  const c = code ?? -1
+  if (dark && (c === 0 || c === 1)) return <svg {...base} {...p}><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" /></svg>
+  if (c === 0 || c === 1) return <svg {...base} {...p}><circle cx="12" cy="12" r="4.2" /><path d="M12 2.500v2.200M12 19.300v2.200M2.5 12h2.200M19.3 12h2.200M5.3 5.300l1.5 1.500M17.2 17.200l1.5 1.500M5.3 18.700l1.5-1.500M17.2 6.800l1.5-1.5" /></svg>
+  if (c === 45 || c === 48) return <svg {...base} {...p}><path d="M4 8h16M2.5 12h15M6 16h15.500M4 20h11" /></svg>
+  const fall = c >= 95 ? 'm12.5 13-2.5 4h4l-2.5 4.5' : (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'M8 18v.1M12 20.500v.1M16 18v.1M10 22.300v.1M14 22.300v.1' : c >= 51 ? 'M8.5 17.500l-1 3.500M12.5 17.500l-1 3.500M16.5 17.500l-1 3.5' : null
+  return <svg {...base} {...p}><g transform={fall ? 'translate(0 -4)' : undefined}><path d={cloud} /></g>{fall && <path d={fall} />}</svg>
+}

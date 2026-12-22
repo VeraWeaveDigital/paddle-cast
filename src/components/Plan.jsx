@@ -7,9 +7,9 @@ const hours = (n) => `${n} ${n === 1 ? 'hour' : 'hours'}`
 export function PlanSettings({ plan, onChange }) {
   const set = (k) => (e) => onChange({ ...plan, [k]: k === 'comfort' ? e.target.value : Number(e.target.value) })
   return (
-    <details className="card mt-4 p-4">
-      <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center gap-x-2 text-[1rem] font-semibold">
-        Your trip <span className="font-normal text-ink-2">{hours(plan.tripHours)}, {hours(plan.marginHours)} to spare</span>
+    <details className="card mt-4 px-4 py-2">
+      <summary className="flex min-h-[44px] cursor-pointer items-center justify-between text-[1rem] font-semibold">
+        <span className="flex flex-1 flex-wrap items-baseline justify-between gap-x-3">Your trip <span className="font-normal text-ink-2">{hours(plan.tripHours)}, {hours(plan.marginHours)} to spare</span></span>
       </summary>
       <div className="mt-3 grid gap-4 sm:grid-cols-3">
         <label className="text-[0.9375rem] font-semibold">
@@ -25,7 +25,7 @@ export function PlanSettings({ plan, onChange }) {
           <select className="field mt-1" value={plan.comfort} onChange={set('comfort')}>{Object.entries(COMFORT).map(([k, c]) => <option key={k} value={k}>{c.label}</option>)}</select>
         </label>
       </div>
-      <p className="mt-3 text-[0.9375rem] text-ink-2">Relaxed scores wind most strictly. No setting turns off a warning. These choices stay on this device.</p>
+      <p className="mb-2 mt-3 text-[0.9375rem] text-ink-2">Relaxed scores wind most strictly. No setting turns off a warning. These choices stay on this device.</p>
     </details>
   )
 }
@@ -39,15 +39,18 @@ export function BestTimes({ day }) {
   ]
   return (
     <div>
-      <div className="grid gap-3 min-[24em]:grid-cols-2">
+      <ul className="grid gap-x-6 sm:grid-cols-2">
         {items.map(([label, b, cls, icon]) => (
-          <div key={label} className="rounded-2xl bg-raised px-4 py-3">
-            <h3 className={`flex items-center gap-1.5 text-[0.9375rem] font-semibold ${cls}`} style={{ fontFamily: 'var(--font-sans)' }}>{icon}{label}</h3>
-            <p className="mt-1 font-display text-[1.1875rem] font-bold leading-tight tabular">{b ? fmtRange(b.from, b.to, tz) : none}</p>
-            {b && <p className="mt-1 text-[0.9375rem] text-ink-2 tabular">Launch by {fmtTime(b.leaveBy, tz, { short: true })}, ashore by {fmtTime(b.to, tz, { short: true })}. Scores {b.low === b.peak ? b.peak : `${b.low} to ${b.peak}`}.</p>}
-          </div>
+          <li key={label} className="flex items-start gap-3 border-b border-[var(--line)] pb-4 last:mt-4 sm:last:mt-0">
+            <span className={`badge mt-0.5 !h-10 !w-10 ${cls}`}>{icon}</span>
+            <div className="flex-1">
+              <h3 className="text-[0.9375rem] font-semibold text-ink-2" style={{ fontFamily: 'var(--font-sans)', letterSpacing: 0 }}>{label}</h3>
+              <p className={`font-display text-[1.375rem] font-bold leading-tight tabular ${b ? '' : 'text-ink-2 !text-[1.125rem]'}`}>{b ? fmtRange(b.from, b.to, tz) : none}</p>
+              {b && <p className="mt-0.5 text-[0.9375rem] text-ink-2 tabular">Launch by {fmtTime(b.leaveBy, tz, { short: true })}, ashore by {fmtTime(b.to, tz, { short: true })}. Scores {b.low === b.peak ? b.peak : `${b.low} to ${b.peak}`}.</p>}
+            </div>
+          </li>
         ))}
-      </div>
+      </ul>
       {sun.dawn && sun.dusk && <p className="mt-3 text-[0.9375rem] text-ink-2 tabular">Enough light from {fmtTime(sun.dawn, tz)} to {fmtTime(sun.dusk, tz)}. Sunset is {fmtTime(sun.sunset, tz)}.</p>}
     </div>
   )

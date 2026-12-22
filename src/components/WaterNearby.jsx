@@ -4,7 +4,7 @@ import { appleMapsUrl, googleMapsUrl } from '../lib/geo.js'
 import { launchOn } from '../lib/launches.js'
 import { fmtAge } from '../lib/time.js'
 import { TabPanel, Tabs } from './Tabs.jsx'
-import { Directions } from './icons.jsx'
+import { Directions, Paddle, Ramp, Waves } from './icons.jsx'
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const launchSvg =
@@ -75,7 +75,7 @@ function MapView({ loc, items, activeId, onPick, off }) {
       mk.bindPopup(
         `<strong>${esc(p.name)}</strong><br><span class="pop-sub">${esc(subline(p))} · ${esc(miles(p.mi))}</span>` +
           (to ? `<span class="pop-sub">${p.access ? 'Directions' : `Directions to ${esc(to.name)}`}</span><span class="pop-row">${link(googleMapsUrl(to.lat, to.lon), 'Google Maps')}${link(appleMapsUrl(to.lat, to.lon), 'Apple Maps')}</span>` : '<span class="pop-sub">No launch listed on this water.</span>'),
-        { minWidth: 210, autoPan: false },
+        { minWidth: 236, autoPan: false },
       )
       mk.on('click', () => pick.current(p.id))
       mk.addTo(layer.current)
@@ -124,7 +124,7 @@ const ACCESS = [
 ]
 
 export function MapChoice({ p }) {
-  const cls = 'btn btn-quiet flex-1 basis-[9.5rem] whitespace-nowrap !px-3'
+  const cls = 'btn btn-tint flex-1 basis-[9.5rem] whitespace-nowrap !px-3'
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label={`Directions to ${p.name}`}>
       <a className={cls} href={googleMapsUrl(p.lat, p.lon)} target="_blank" rel="noopener" aria-label={`Directions to ${p.name} in Google Maps`}><Directions width={16} height={16} />Google Maps</a>
@@ -226,8 +226,8 @@ export function WaterNearby({ loc, water, radius, onRadius, onRetry, spot, onSpo
       <Tabs
         id="water"
         label="Show"
-        className="mt-5 grid grid-cols-2 rounded-[22px] border border-[var(--line-2)] p-1"
-        tabClass={(on) => `min-h-[44px] rounded-[18px] px-2 text-[0.9375rem] font-semibold leading-tight ${on ? 'bg-teal text-navy' : 'text-ink-2 hover:text-ink'}`}
+        className="mt-4 grid grid-cols-2 gap-1 rounded-[20px] border border-[var(--line)] bg-panel p-1"
+        tabClass={(on) => `min-h-[46px] rounded-2xl px-2 font-display transition-colors text-[0.9375rem] font-semibold leading-tight ${on ? 'bg-teal text-navy' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
         tabs={[
           { id: 'launch', content: `Launches ${launches.length}` },
           { id: 'water', content: `Lakes and ponds ${lakes.length}` },
@@ -280,6 +280,7 @@ export function WaterNearby({ loc, water, radius, onRadius, onRetry, spot, onSpo
             {shown.map((p) => (
               <li key={p.id} className={active === p.id ? 'bg-raised' : ''}>
                 <button type="button" className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left" aria-expanded={active === p.id} onClick={() => setActive(active === p.id ? null : p.id)}>
+                  <span className={`badge !h-10 !w-10 ${!p.access ? 'text-blue-soft' : p.access === 'public' ? 'text-teal-soft' : 'text-fair'}`}>{!p.access ? <Waves /> : p.facility === 'ramp' ? <Ramp /> : <Paddle />}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold [overflow-wrap:anywhere]">{p.name}</span>
                     <span className={`block text-[0.9375rem] ${p.access && p.access !== 'public' ? 'text-fair' : 'text-ink-2'}`}>{subline(p)}</span>

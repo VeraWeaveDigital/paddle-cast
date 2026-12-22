@@ -9,6 +9,7 @@ export function Sheet({ label, onClose, children, wide = false }) {
     const el = ref.current
     const overflow = document.body.style.overflow
     el.showModal()
+    el.firstElementChild.focus({ preventScroll: true }) // start at the top, not on the close button
     document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = overflow
@@ -28,8 +29,8 @@ export function Sheet({ label, onClose, children, wide = false }) {
       }}
       onClick={(e) => e.target === ref.current && onClose()}
     >
-      <div className="relative p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        <button type="button" className="absolute right-3 top-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-panel/80 text-ink-2 hover:bg-raised" onClick={onClose} aria-label="Close">
+      <div tabIndex={-1} className="relative p-5 outline-none pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        <button type="button" className="absolute right-3 top-3 z-10 grid h-11 w-11 place-items-center rounded-full bg-raised text-ink hover:bg-[#1E2E50]" onClick={onClose} aria-label="Close">
           <Close />
         </button>
         {children}
