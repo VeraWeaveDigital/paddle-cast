@@ -72,6 +72,11 @@ test.describe('map on a phone', () => {
     const pop = page.locator('.leaflet-popup')
     await expect(pop.getByRole('link', { name: 'Directions to Lake Eola Ramp in Google Maps' })).toBeInViewport()
     await expect(pop.getByRole('link', { name: 'Directions to Lake Eola Ramp in Apple Maps' })).toBeInViewport()
+    // The whole pop-up sits inside the map, clear of its edges.
+    await expect.poll(async () => {
+      const [a, b] = [await pop.boundingBox(), await map.boundingBox()]
+      return a.y >= b.y && a.x >= b.x && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height
+    }).toBe(true)
   })
 
   test('a lake sends you to its launch, never to the middle of the water', async ({ page }) => {

@@ -33,7 +33,7 @@ function MapView({ loc, items, activeId, onPick, off }) {
   const markers = useRef(new Map())
 
   useEffect(() => {
-    const m = L.map(box.current, { zoomControl: true, attributionControl: true, scrollWheelZoom: false, dragging: !twoFingers() })
+    const m = L.map(box.current, { zoomControl: false, attributionControl: true, scrollWheelZoom: false, dragging: !twoFingers() })
     // OpenStreetMap's standard tiles, recolored to night tones in CSS so the map sits in the navy UI.
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
@@ -43,6 +43,7 @@ function MapView({ loc, items, activeId, onPick, off }) {
     tiles.on('tileerror', () => setTilesFailed(true))
     tiles.on('tileload', () => setTilesFailed(false))
     m.attributionControl.setPrefix(false)
+    L.control.zoom({ position: 'bottomleft' }).addTo(m)
     map.current = m
     layer.current = L.layerGroup().addTo(m)
     return () => {
@@ -74,7 +75,7 @@ function MapView({ loc, items, activeId, onPick, off }) {
       mk.bindPopup(
         `<strong>${esc(p.name)}</strong><br><span class="pop-sub">${esc(subline(p))} · ${esc(miles(p.mi))}</span>` +
           (to ? `<span class="pop-sub">${p.access ? 'Directions' : `Directions to ${esc(to.name)}`}</span><span class="pop-row">${link(googleMapsUrl(to.lat, to.lon), 'Google Maps')}${link(appleMapsUrl(to.lat, to.lon), 'Apple Maps')}</span>` : '<span class="pop-sub">No launch listed on this water.</span>'),
-        { minWidth: 210, autoPanPadding: [12, 12] },
+        { minWidth: 210, autoPan: false },
       )
       mk.on('click', () => pick.current(p.id))
       mk.addTo(layer.current)
@@ -95,7 +96,11 @@ function MapView({ loc, items, activeId, onPick, off }) {
     const mk = markers.current.get(activeId)
     if (mk && map.current) {
       const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-      map.current.flyTo(mk.getLatLng(), Math.max(map.current.getZoom(), 13), { animate: !reduce, duration: 0.6 })
+      const m = map.current
+      const zoom = Math.max(m.getZoom(), 13)
+      // Sit the pin below the middle so its whole pop-up fits above it.
+      const center = m.unproject(m.project(mk.getLatLng(), zoom).subtract([0, 75]), zoom)
+      m.flyTo(center, zoom, { animate: !reduce, duration: 0.6 })
       mk.openPopup()
     }
   }, [activeId])
