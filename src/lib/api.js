@@ -86,7 +86,7 @@ const HOURLY = [
   'uv_index',
 ]
 
-/** Open-Meteo forecast, imperial units, unix timestamps. Includes yesterday for pressure trends. */
+/** Open-Meteo forecast, imperial units, unix timestamps. Includes the past week to judge how cold the water is. */
 export async function fetchWeather(lat, lon) {
   const params = new URLSearchParams({
     latitude: lat.toFixed(4),
@@ -95,7 +95,7 @@ export async function fetchWeather(lat, lon) {
     daily: 'sunrise,sunset,temperature_2m_max,temperature_2m_min',
     timezone: 'auto',
     timeformat: 'unixtime',
-    past_days: '1',
+    past_days: '7',
     forecast_days: '3',
     wind_speed_unit: 'mph',
     temperature_unit: 'fahrenheit',

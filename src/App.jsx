@@ -3,15 +3,32 @@ import { fetchWeather, fetchWater, cachedWater, geocodeZip, getPosition, reverse
 import { buildDay, currentRowIndex } from './lib/model.js'
 import { fmtDay, fmtRange, fmtTime, fmtWeekday } from './lib/time.js'
 import { rating } from './lib/scores.js'
+import { isFreezing, offReason } from './lib/cold.js'
 import { Mark, VeraWeaveCredit } from './components/Brand.jsx'
 import { LocationPicker } from './components/LocationPicker.jsx'
 import { ScorePanel } from './components/ScorePanel.jsx'
 import { Loom } from './components/Loom.jsx'
 import { Conditions } from './components/Conditions.jsx'
 import { WaterNearby } from './components/WaterNearby.jsx'
+import { FrozenScene } from './components/FrozenScene.jsx'
 import { Pin, Refresh, Close, Paddle, Fish } from './components/icons.jsx'
 
 const KEY = 'paddlecast.location.v1'
+const COLD_KEY = 'paddlecast.coldseen.v1'
+const coldSeen = (id) => {
+  try {
+    return localStorage.getItem(COLD_KEY) === id
+  } catch {
+    return false
+  }
+}
+const markColdSeen = (id) => {
+  try {
+    localStorage.setItem(COLD_KEY, id)
+  } catch {
+    /* private mode */
+  }
+}
 const load = () => {
   try {
     return JSON.parse(localStorage.getItem(KEY)) || null
@@ -44,6 +61,7 @@ export default function App() {
   const [busy, setBusy] = useState(null)
   const [pickErr, setPickErr] = useState(null)
   const [sheet, setSheet] = useState(false)
+  const [coldClosed, setColdClosed] = useState(null)
 
   const loadWeather = useCallback(async (l) => {
     setWStatus('loading')
@@ -72,6 +90,7 @@ export default function App() {
 
   useEffect(() => {
     if (!loc) return
+    setWeather(null)
     setSelected(null)
     setDayIndex(0)
     loadWeather(loc)
@@ -128,6 +147,16 @@ export default function App() {
   const sel = selected ?? defaultIdx
   const row = day?.rows[sel]
 
+  // The frozen pop-up shows once per place per day. The headline carries the message after that.
+  const today = days[0]
+  const nowRow = today?.rows[currentRowIndex(today)]
+  const coldId = today && loc ? `${loc.lat.toFixed(2)},${loc.lon.toFixed(2)}@${today.start}` : null
+  const showCold = !sheet && today?.cold.off && nowRow && coldClosed !== coldId && !coldSeen(coldId)
+  const closeCold = useCallback(() => {
+    markColdSeen(coldId)
+    setColdClosed(coldId)
+  }, [coldId])
+
   if (!loc) return <Welcome onGps={useGps} onZip={useZip} busy={busy} error={pickErr} />
 
   return (
@@ -153,6 +182,7 @@ export default function App() {
             <div className="rise">
               <p className="text-[14px] text-ink-2">{fmtDay(day.start + 43200, day.offset)}</p>
               <h1 className="mt-1 max-w-[22ch] text-[30px] font-bold leading-[1.08] sm:text-[42px]">{headline(day)}</h1>
+              <ColdNote day={day} row={row} place={loc.name} />
               <p className="mt-6 flex items-center justify-between text-[13px] font-semibold text-ink-3">
                 <span>
                   {nowIdx === sel ? 'Right now' : `${fmtWeekday(row.t, day.offset)} at ${fmtTime(row.t, day.offset, { short: true })}`}
@@ -190,7 +220,7 @@ export default function App() {
                     className={`min-h-[44px] rounded-2xl px-3.5 text-left text-[13px] leading-tight transition-colors ${dayIndex === i ? 'bg-teal text-navy' : 'bg-panel text-ink-2 hover:text-ink'}`}
                   >
                     <span className="block font-display text-[14px] font-semibold">{i === 0 ? 'Today' : fmtWeekday(d.start + 43200, d.offset)}</span>
-                    <span className="tabular opacity-80">{d.best.paddle ? rating(d.best.paddle.score).word : '—'} paddle</span>
+                    <span className="tabular opacity-80">{d.best.paddle ? rating(d.best.paddle.score).word : 'Poor'} paddle</span>
                   </button>
                 ))}
               </div>
@@ -214,9 +244,9 @@ export default function App() {
 
           <section aria-labelledby="water-h">
             <h2 id="water-h" className="text-[22px] font-bold">Water nearby</h2>
-            <p className="mt-1 text-[15px] text-ink-2">Lakes and launches within about 12 miles of {loc.name}.</p>
+            <p className="mt-1 text-[15px] text-ink-2">{day.cold.off ? `Launches near ${loc.name}, saved for the thaw. Expect ice at the ramps.` : `Lakes and launches within about 12 miles of ${loc.name}.`}</p>
             <div className="mt-4">
-              <WaterNearby loc={loc} water={water} status={waterStatus} onRetry={() => loadWater(loc)} />
+              <WaterNearby loc={loc} water={water} status={waterStatus} onRetry={() => loadWater(loc)} off={day.cold.off} />
             </div>
           </section>
 
@@ -226,8 +256,19 @@ export default function App() {
 
       <Footer weather={weather} onRefresh={() => loadWeather(loc)} refreshing={wStatus === 'loading'} />
 
+      {showCold && (
+        <Sheet label="Too cold to paddle" onClose={closeCold}>
+          <div className="-mx-5 -mt-5 overflow-hidden rounded-t-[27px]">
+            <FrozenScene />
+          </div>
+          <h2 className="mt-5 text-[28px] font-bold leading-[1.1]">Probably not worth it.</h2>
+          <p className="mt-2 text-[16px] text-ink-2">{offReason(today.cold, nowRow.temperature_2m, loc.name)}</p>
+          <button className="btn btn-primary mt-5 w-full" onClick={closeCold} autoFocus>Fair enough</button>
+        </Sheet>
+      )}
+
       {sheet && (
-        <Sheet onClose={() => { setSheet(false); setPickErr(null) }}>
+        <Sheet label="Change location" onClose={() => { setSheet(false); setPickErr(null) }}>
           <h2 className="text-[22px] font-bold">Change location</h2>
           <p className="mb-5 mt-1 text-[15px] text-ink-2">Now showing {loc.name}.</p>
           <LocationPicker onGps={useGps} onZip={useZip} busy={busy} error={pickErr} compact />
@@ -237,7 +278,17 @@ export default function App() {
   )
 }
 
+function ColdNote({ day, row, place }) {
+  const { cold } = day
+  let text = null
+  if (cold.off) text = offReason(cold, row.temperature_2m, place)
+  else if (isFreezing(row)) text = `It's ${Math.round(row.temperature_2m)}° at this hour. Probably not worth it until it warms up.`
+  else if (cold.cold) text = `The past week averaged ${Math.round(cold.weekMean)}°, so the water is likely dangerously cold. Dress for the water, not the air.`
+  return text && <p className="mt-3 max-w-[52ch] text-[16px] text-ink-2">{text}</p>
+}
+
 function headline(day) {
+  if (day.cold.off) return 'Probably not worth it.'
   const { paddle, bite } = day.best
   const o = day.offset
   const p = paddle && paddle.score >= 40 ? `Paddle ${fmtRange(paddle.from, paddle.to, o)}` : null
@@ -290,7 +341,7 @@ function Welcome(props) {
   )
 }
 
-function Sheet({ onClose, children }) {
+function Sheet({ label, onClose, children }) {
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && onClose()
     document.addEventListener('keydown', k)
@@ -306,7 +357,7 @@ function Sheet({ onClose, children }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Change location"
+        aria-label={label}
         className="rise relative w-full max-w-md rounded-t-[28px] border border-[var(--line-2)] bg-panel p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:rounded-[28px]"
         onClick={(e) => e.stopPropagation()}
       >
@@ -350,7 +401,7 @@ function HowScoresWork() {
       <div className="mt-3 grid gap-5 text-[15px] text-ink-2 sm:grid-cols-2">
         <div>
           <p className="flex items-center gap-2 font-semibold text-ink"><Paddle width={18} height={18} className="text-teal" />Paddle Score</p>
-          <p className="mt-1">Mostly wind. Under 6 mph is glassy, 10 to 15 mph is work, and above 20 mph scores near zero. Gusts, rain, cold, fog and darkness pull it down. Thunderstorms cap it at single digits.</p>
+          <p className="mt-1">Mostly wind. Under 6 mph is glassy, 10 to 15 mph is work, and above 20 mph scores near zero. Gusts, rain, cold, fog and darkness pull it down. Thunderstorms, a likely frozen lake or a day that stays below freezing cap it at single digits. We estimate water from the past week's air temperature, so check locally.</p>
         </div>
         <div>
           <p className="flex items-center gap-2 font-semibold text-ink"><Fish width={18} height={18} className="text-blue" />Bite Score</p>

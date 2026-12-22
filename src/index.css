@@ -94,6 +94,14 @@ button { cursor: pointer; }
 .rise { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px) } }
 
+/* Frozen pop-up: the paddler shivers in short bursts, the fish is fine. */
+.shiver { animation: shiver 3.2s linear infinite; }
+@keyframes shiver { 0%, 60%, 100% { transform: none } 64%, 72%, 80%, 88%, 96% { transform: translateX(-1.2px) } 68%, 76%, 84%, 92% { transform: translateX(1.2px) } }
+.drift { animation: drift 5s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translate(-8px, 3px) } }
+.snow { animation: snow 6s ease-in-out infinite alternate; }
+@keyframes snow { to { transform: translate(6px, 14px) } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
@@ -118,6 +126,7 @@ button { cursor: pointer; }
 }
 .pin-launch span svg { transform: rotate(45deg); }
 .pin-launch.is-active span { background: #fff; }
+.pin-launch.is-off span { background: #A9BDCF; }
 .pin-water span {
   display: block; width: 14px; height: 14px; border-radius: 50%;
   background: var(--color-blue); border: 3px solid #0d1830; box-shadow: 0 0 0 1.5px var(--color-blue-soft);

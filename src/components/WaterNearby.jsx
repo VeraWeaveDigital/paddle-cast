@@ -13,7 +13,7 @@ function subline(p) {
   return [p.kindWord, p.near && `on ${p.near}`, p.access === 'private' && 'Private', p.access === 'fee' && 'Fee'].filter(Boolean).join(' · ')
 }
 
-function MapView({ loc, items, activeId, onPick }) {
+function MapView({ loc, items, activeId, onPick, off }) {
   const box = useRef(null)
   const map = useRef(null)
   const layer = useRef(null)
@@ -51,7 +51,7 @@ function MapView({ loc, items, activeId, onPick }) {
     for (const p of items) {
       const icon =
         p.kind === 'launch'
-          ? L.divIcon({ className: 'pin-launch', html: `<span>${launchSvg}</span>`, iconSize: [30, 30], iconAnchor: [15, 34], popupAnchor: [0, -30] })
+          ? L.divIcon({ className: off ? 'pin-launch is-off' : 'pin-launch', html: `<span>${launchSvg}</span>`, iconSize: [30, 30], iconAnchor: [15, 34], popupAnchor: [0, -30] })
           : L.divIcon({ className: 'pin-water', html: '<span></span>', iconSize: [14, 14], popupAnchor: [0, -8] })
       const mk = L.marker([p.lat, p.lon], { icon, title: p.name, alt: p.name, riseOnHover: true })
       mk.bindPopup(
@@ -66,7 +66,7 @@ function MapView({ loc, items, activeId, onPick }) {
     const b = L.latLngBounds([[loc.lat, loc.lon], ...near])
     m.fitBounds(b.pad(0.15), { maxZoom: 13, animate: false })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items, loc.lat, loc.lon])
+  }, [items, loc.lat, loc.lon, off])
 
   useEffect(() => {
     markers.current.forEach((mk, id) => {
@@ -84,7 +84,7 @@ function MapView({ loc, items, activeId, onPick }) {
   return <div ref={box} className="h-[300px] w-full sm:h-[380px]" role="region" aria-label="Map of nearby lakes and launches" />
 }
 
-export function WaterNearby({ loc, water, status, onRetry }) {
+export function WaterNearby({ loc, water, status, onRetry, off = false }) {
   const [tab, setTab] = useState('launch')
   const [active, setActive] = useState(null)
   const mapRef = useRef(null)
@@ -116,7 +116,7 @@ export function WaterNearby({ loc, water, status, onRetry }) {
             </div>
           </div>
         )}
-        {status === 'ready' && <MapView loc={loc} items={all} activeId={active} onPick={pick} />}
+        {status === 'ready' && <MapView loc={loc} items={all} activeId={active} onPick={pick} off={off} />}
       </div>
 
       {status === 'ready' && (
@@ -157,7 +157,7 @@ export function WaterNearby({ loc, water, status, onRetry }) {
                       <span className="block truncate text-[13px] text-ink-3">{subline(p)} · {miles(p.mi)}</span>
                     </span>
                   </button>
-                  <a className="btn btn-primary shrink-0 !min-h-[40px] !px-3.5 text-[14px]" href={directionsUrl(p.lat, p.lon)} target="_blank" rel="noopener" aria-label={`Directions to ${p.name} in Google Maps`}>
+                  <a className={`btn ${off ? 'btn-quiet' : 'btn-primary'} shrink-0 !min-h-[40px] !px-3.5 text-[14px]`} href={directionsUrl(p.lat, p.lon)} target="_blank" rel="noopener" aria-label={`Directions to ${p.name} in Google Maps`}>
                     <Directions width={16} height={16} />
                     <span className="hidden min-[380px]:inline">Go</span>
                   </a>

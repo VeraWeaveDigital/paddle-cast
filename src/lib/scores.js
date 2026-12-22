@@ -1,4 +1,5 @@
 import { sunAltitude } from './solunar.js'
+import { isFreezing } from './cold.js'
 
 const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)))
 
@@ -81,6 +82,18 @@ export function paddleScore(h, ctx) {
     notes.push({ good: false, text: 'Fog' })
   }
 
+  // Cold water outranks a calm, sunny hour, so it caps the score instead of nudging it.
+  if (ctx.cold.off) {
+    s = Math.min(s, 5)
+    notes.unshift({ good: false, text: ctx.cold.iced ? 'Lake likely frozen' : 'Below freezing all day' })
+  } else if (isFreezing(h)) {
+    s = Math.min(s, 20)
+    notes.unshift({ good: false, text: 'Below freezing' })
+  } else if (ctx.cold.cold) {
+    s = Math.min(s, 39)
+    notes.unshift({ good: false, text: 'Dangerously cold water likely' })
+  }
+
   if (THUNDER(h.weather_code)) {
     s = Math.min(s, 8)
     notes.unshift({ good: false, text: 'Thunderstorms, stay off the water' })
@@ -140,7 +153,7 @@ export function biteScore(h, i, ctx) {
     notes.push({ good: true, text: 'Cloud cover' })
   }
   const w = h.wind_speed_10m ?? 0
-  if (w >= 4 && w <= 12) {
+  if (w >= 4 && w <= 12 && !ctx.cold.iced) {
     s += 5
     notes.push({ good: true, text: 'Light chop' })
   } else if (w > 18) {
