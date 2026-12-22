@@ -1,37 +1,52 @@
-const FREEZING = 32
-// A week averaging below this leaves most lakes and rivers dangerously cold, however nice the afternoon is.
-const COLD_WATER_WEEK = 45
+// There is no nationwide feed of lake temperatures or ice, so recent air stands in for the water.
+// It can raise a warning. It can never show that water is warm, open or safe.
+
+export const ICE_AIR = 32
+export const DANGER_AIR = 45
+/** Below this the water may still be cold enough for cold shock, which the NWS warns about at 50-60°F. */
+export const COOL_AIR = 60
+
+const MIN_HOURS = 24
+const FULL_HOURS = 72
+const DAY = 86400
+
+/** Rounded, so an hour that reads 32° on screen always counts as freezing. */
+export const freezing = (t) => t != null && Math.round(t) <= 32
+export const isFreezing = (h) => freezing(h?.temperature_2m)
 
 /**
- * How winter affects one local day.
- * There is no free live water-temperature feed for small lakes, so the past week's average air
- * temperature stands in for it: water warms and cools days behind the air.
+ * How cold the water may be on one local day, from hours before that day began.
  *
- * off:  not a paddling day at all, because the lake is likely frozen or daytime never gets above freezing
- * iced: the lake itself is likely frozen, even if the air has warmed up since
- * cold: open water, but likely cold enough to be dangerous
+ * kind: 'ice' | 'danger' | 'cool' | 'none' | 'unknown'
+ * basis: the average behind it, °F. Water lags air, so after a long cold spell the past month still
+ *        counts when the last week was mild. Rivers mix and warm faster, so they use the week alone.
+ * partial: fewer than three full days of readings, or readings bunched into one or two days
+ * frozenDay: daylight never gets above freezing
  */
-export function coldOutlook(hours, start, lit) {
-  const week = hours.filter((h) => h.t >= start - 7 * 86400 && h.t < start && h.temperature_2m != null)
-  const weekMean = week.length >= 72 ? week.reduce((s, h) => s + h.temperature_2m, 0) / week.length : null
+export function coldOutlook(hours, start, lit, { river = false } = {}) {
+  const past = hours.filter((h) => h.t < start && h.temperature_2m != null)
+  const week = past.filter((h) => h.t >= start - 7 * DAY)
   const temps = lit.map((h) => h.temperature_2m).filter((t) => t != null)
-  const iced = weekMean != null && weekMean <= FREEZING
-  const off = iced || (temps.length > 0 && freezing(Math.max(...temps)))
-  return { weekMean, iced, off, cold: !off && weekMean != null && weekMean <= COLD_WATER_WEEK }
-}
+  const frozenDay = temps.length > 0 && freezing(Math.max(...temps))
+  if (week.length < MIN_HOURS) return { kind: 'unknown', basis: null, span: null, hours: week.length, partial: true, frozenDay }
 
-// Rounded, so an hour that reads 32° on screen always counts as freezing.
-const freezing = (t) => Math.round(t) <= FREEZING
-export const isFreezing = (h) => h?.temperature_2m != null && freezing(h.temperature_2m)
-
-/** One or two plain sentences explaining an off day or a freezing hour. */
-export function offReason(cold, temp, place) {
-  const t = Math.round(temp)
-  const at = place === 'Your location' ? 'where you are' : `in ${place}`
-  if (cold.iced && !freezing(temp)) {
-    return `It's up to ${t}° ${at}, but the past week averaged ${Math.round(cold.weekMean)}°. The lake hasn't forgotten, and it's likely still iced over.`
+  const weekMean = week.reduce((s, h) => s + h.temperature_2m, 0) / week.length
+  let basis = weekMean
+  let span = 'week'
+  if (!river && past[0].t < start - 10 * DAY) {
+    let sum = 0
+    let weight = 0
+    for (const h of past) {
+      const w = Math.exp((h.t - start) / (14 * DAY))
+      sum += w * h.temperature_2m
+      weight += w
+    }
+    if (sum / weight < weekMean) {
+      basis = sum / weight
+      span = 'month'
+    }
   }
-  if (cold.iced) return `It's ${t}° ${at}, and the lake is likely frozen. Unless you want to freeze too, leave the kayak in the garage.`
-  if (!freezing(temp)) return `It's ${t}° ${at}, but daylight stays below freezing. Unless you want to freeze, leave the kayak in the garage.`
-  return `It's ${t}° ${at}. Unless you want to freeze, leave the kayak in the garage${cold.off ? '' : ' until it warms up'}.`
+  const days = new Set(week.map((h) => Math.floor((start - h.t - 1) / DAY)))
+  const kind = basis <= ICE_AIR ? 'ice' : basis <= DANGER_AIR ? 'danger' : basis <= COOL_AIR ? 'cool' : 'none'
+  return { kind, basis, span, hours: week.length, partial: week.length < FULL_HOURS || days.size < 3, frozenDay }
 }

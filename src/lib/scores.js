@@ -1,6 +1,5 @@
-import { sunAltitude } from './solunar.js'
-import { isFreezing } from './cold.js'
-import { fishActivity, readPressure } from './pressure.js'
+import { curve } from './curve.js'
+import { pressureInfluence, readPressure } from './pressure.js'
 
 const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)))
 
@@ -11,207 +10,124 @@ export function rating(score) {
   return { word: 'Poor', tone: 'poor' }
 }
 
-const THUNDER = (c) => c >= 95
-const lerp = (x, x0, x1, y0, y1) => y0 + ((Math.min(Math.max(x, x0), x1) - x0) / (x1 - x0)) * (y1 - y0)
+/** What to call a score that may not exist. The one place that turns a state into words. */
+export function scoreLabel(s) {
+  if (s.state === 'blocked') return { word: s.issues?.every((i) => i.level !== 'block' || i.id === 'dark') ? 'Too dark' : "Don't go", tone: 'poor' }
+  if (s.state === 'unknown' || s.score == null) return { word: 'No score', tone: 'fair' }
+  return rating(s.score)
+}
+
+/** Optional comfort preference. It scales how wind feels, and never touches a warning. */
+export const COMFORT = {
+  relaxed: { label: 'Relaxed', wind: 1.25 },
+  recreational: { label: 'Recreational', wind: 1 },
+  experienced: { label: 'Experienced', wind: 0.85 },
+}
+
+const WIND = [[5, 100], [10, 76], [15, 46], [20, 16], [25, 0]]
+const GUST = [[15, 0], [19, -12], [25, -30], [30, -60], [40, -100]]
+const FOG = [[400, -60], [1000, -45], [1600, -25], [5000, 0]]
+const FEEL = [[20, -50], [32, -40], [45, -25], [55, -10], [62, 0], [90, 0], [95, -10], [103, -40]]
 
 /**
- * Paddle Score: how pleasant and safe it is to be on flat water in a kayak.
- * Wind matters most, then storms, rain, cold, fog and darkness.
+ * How pleasant an hour is for kayaking, 0 to 100, after checking it for hazards.
+ * `score` is null when the hour is blocked or can't be judged, and `state` says which.
+ *
+ * @param {import('./assess.js').Issue[]} issues
  */
-export function paddleScore(h, ctx) {
-  const notes = []
-  const w = h.wind_speed_10m ?? 0
-  const g = h.wind_gusts_10m ?? w
-  let s
-  if (w <= 5) s = 100
-  else if (w <= 10) s = lerp(w, 5, 10, 100, 76)
-  else if (w <= 15) s = lerp(w, 10, 15, 76, 46)
-  else if (w <= 20) s = lerp(w, 15, 20, 46, 16)
-  else s = 6
-  if (w <= 6) notes.push({ good: true, text: `Calm, ${Math.round(w)} mph wind` })
-  else if (w <= 11) notes.push({ good: true, text: `Light ${Math.round(w)} mph breeze` })
-  else notes.push({ good: false, text: `Windy, ${Math.round(w)} mph` })
+export function paddleScore(h, issues, comfort = 'relaxed') {
+  const worst = issues[0]?.level
+  const reasons = issues.map((i) => ({ good: false, text: i.title, issue: i }))
+  const parts = []
+  const add = (points, text) => parts.push({ points, good: points >= 0, text })
+  const w = h.wind_speed_10m
+  const g = h.wind_gusts_10m
+  const feel = h.apparent_temperature ?? h.temperature_2m
 
-  if (g >= 25) {
-    s -= 25
-    notes.push({ good: false, text: `Gusts to ${Math.round(g)} mph` })
-  } else if (g >= 19) {
-    s -= 12
-    notes.push({ good: false, text: `Gusts to ${Math.round(g)} mph` })
+  if (w != null) {
+    const base = curve(WIND, w * COMFORT[comfort].wind)
+    const breezy = g != null && g >= 19
+    if (w <= 6) add(base - 100, breezy ? `${Math.round(w)} mph wind between gusts` : `Calm, ${Math.round(w)} mph wind`)
+    else add(base - 100, w <= 11 ? `Light ${Math.round(w)} mph breeze` : `Windy, ${Math.round(w)} mph`)
+    parts[0].good = w <= 11 && !breezy
+  }
+  if (g != null) {
+    const p = curve(GUST, g)
+    if (p < 0) add(p, `Gusts to ${Math.round(g)} mph`)
+  }
+  const pp = h.precipitation_probability
+  if (h.precipitation != null && h.precipitation >= 0.04) add(-12 - (pp ?? 0) * 0.3, 'Rain or snow falling')
+  else if (pp) add(-pp * 0.3, `${Math.round(pp)}% chance of rain`)
+  if (h.visibility != null && h.visibility < 5000) add(curve(FOG, h.visibility), h.visibility < 1600 ? 'Fog' : 'Hazy')
+  if (feel != null) {
+    const p = curve(FEEL, feel)
+    if (p < 0) add(p, `${feel >= 90 ? 'Hot' : feel < 45 ? 'Cold' : 'Cool'}, feels ${Math.round(feel)}°`)
+    else if (feel >= 62 && feel <= 86) add(0, `Comfortable ${Math.round(feel)}°`)
   }
 
-  const pp = h.precipitation_probability ?? 0
-  s -= pp * 0.3
-  if ((h.precipitation ?? 0) >= 0.04) {
-    s -= 12
-    notes.push({ good: false, text: 'Rain falling' })
-  } else if (pp >= 50) notes.push({ good: false, text: `${pp}% chance of rain` })
-
-  const tF = h.apparent_temperature ?? h.temperature_2m
-  if (tF != null) {
-    if (tF < 32) {
-      s -= 40
-      notes.push({ good: false, text: `Freezing, feels ${Math.round(tF)}°` })
-    } else if (tF < 45) {
-      s -= 25
-      notes.push({ good: false, text: `Cold, feels ${Math.round(tF)}°` })
-    } else if (tF < 55) {
-      s -= 10
-      notes.push({ good: false, text: `Cool, feels ${Math.round(tF)}°` })
-    } else if (tF > 95) {
-      s -= 15
-      notes.push({ good: false, text: `Hot, feels ${Math.round(tF)}°` })
-    } else if (tF >= 62 && tF <= 86) notes.push({ good: true, text: `Comfortable ${Math.round(tF)}°` })
+  const raw = 100 + parts.reduce((s, p) => s + p.points, 0)
+  const cap = Math.min(100, ...issues.map((i) => i.cap ?? 100))
+  const said = new Set(issues.map((i) => i.id))
+  const listed = parts
+    .filter((p) => !(p.text.startsWith('Gusts') && (said.has('gusts') || said.has('gust-spread'))) && !(p.text === 'Fog' && said.has('fog')))
+    .filter((p) => p.good || p.points <= -2)
+    .sort((a, b) => Math.abs(b.points) - Math.abs(a.points))
+  return {
+    score: worst === 'block' || worst === 'unknown' ? null : clamp(Math.min(raw, cap)),
+    state: worst === 'block' ? 'blocked' : worst === 'unknown' ? 'unknown' : worst === 'caution' ? 'caution' : 'ok',
+    issues,
+    reasons: [...reasons, ...listed],
   }
-
-  if (h.visibility != null && h.visibility < 1000) {
-    s -= 20
-    notes.push({ good: false, text: 'Fog' })
-  }
-
-  // Cold water outranks a calm, sunny hour, so it caps the score instead of nudging it.
-  if (ctx.cold.off) {
-    s = Math.min(s, 5)
-    notes.unshift({ good: false, text: ctx.cold.iced ? 'Lake likely frozen' : 'Below freezing all day' })
-  } else if (isFreezing(h)) {
-    s = Math.min(s, 20)
-    notes.unshift({ good: false, text: 'Below freezing' })
-  } else if (ctx.cold.cold) {
-    s = Math.min(s, 39)
-    notes.unshift({ good: false, text: 'Dangerously cold water likely' })
-  }
-
-  if (THUNDER(h.weather_code)) {
-    s = Math.min(s, 8)
-    notes.unshift({ good: false, text: 'Thunderstorms, stay off the water' })
-  }
-
-  const sun = sunAltitude(h.t, ctx.lat, ctx.lon)
-  if (sun < -6) {
-    s = Math.min(s, 30)
-    notes.push({ good: false, text: 'Dark' })
-  }
-
-  return { score: clamp(s), notes: rank(notes) }
 }
 
 /**
- * Bite Score: how likely fish are to feed.
- * Solunar windows, dawn and dusk, falling pressure, cloud and a light chop help.
+ * An experimental estimate of kayak-fishing conditions, 0 to 100. It is not a chance of catching fish.
+ * Kayak limits come first: with no Paddle Score there is no Bite Score.
  */
-export function biteScore(h, i, ctx) {
-  const notes = []
-  let s = 38
-
-  const win = ctx.windows.find((w) => h.t + 1800 >= w.from && h.t + 1800 <= w.to)
-  if (win?.kind === 'major') {
-    s += 26
-    notes.push({ good: true, text: 'Major feeding window' })
-  } else if (win?.kind === 'minor') {
-    s += 15
-    notes.push({ good: true, text: 'Minor feeding window' })
-  } else if (ctx.windows.some((w) => Math.abs(h.t + 1800 - w.t) < 2.5 * 3600)) s += 4
-
+export function biteScore(h, i, ctx, paddle) {
+  const parts = []
+  const add = (points, text) => parts.push({ points, good: points >= 0, text })
   const mid = h.t + 1800
-  const nearLight = [ctx.sun.sunrise, ctx.sun.sunset].some((x) => x && Math.abs(mid - x) <= 5400)
-  if (nearLight) {
-    s += 15
-    notes.push({ good: true, text: mid < (ctx.sun.sunrise ?? 0) + 5400 ? 'Dawn bite' : 'Dusk bite' })
+
+  const win = ctx.windows.find((w) => mid >= w.from && mid <= w.to)
+  if (win) add(win.kind === 'major' ? 12 : 7, win.kind === 'major' ? 'Major feeding window' : 'Minor feeding window')
+
+  for (const [when, label] of [[ctx.sun.sunrise, 'Near sunrise'], [ctx.sun.sunset, 'Near sunset']]) {
+    if (when == null) continue
+    const p = curve([[45, 15], [120, 0]], Math.abs(mid - when) / 60)
+    if (p >= 2) add(p, label)
   }
 
-  const activity = fishActivity(readPressure(ctx.hours, i))
-  if (activity) {
-    s += activity.bite
-    if (activity.note) notes.push({ good: activity.bite > 0, text: activity.note })
-  }
+  const pressure = pressureInfluence(readPressure(ctx.hours, i))
+  if (pressure == null) parts.push({ points: 0, good: false, text: 'Pressure history missing' })
+  else if (Math.abs(pressure) >= 1) add(pressure, pressure > 0 ? 'Falling pressure may help' : 'Rising pressure may hurt')
 
-  if ((h.cloud_cover ?? 0) >= 65) {
-    s += 5
-    notes.push({ good: true, text: 'Cloud cover' })
-  }
-  const w = h.wind_speed_10m ?? 0
-  if (w >= 4 && w <= 12 && !ctx.cold.iced) {
-    s += 5
-    notes.push({ good: true, text: 'Light chop' })
-  } else if (w > 18) {
-    s -= 10
-    notes.push({ good: false, text: 'Too windy to fish well' })
-  }
+  if (h.cloud_cover != null && h.cloud_cover >= 65) add(5, 'Cloud cover')
+  const w = h.wind_speed_10m
+  if (w != null && w >= 4 && w <= 12) add(5, 'Light chop')
+  else if (w != null && w > 15) add(-10, 'Hard to hold position in this wind')
+  if (ctx.moon.strong) add(3, `Near ${ctx.moon.phase < 0.25 || ctx.moon.phase > 0.75 ? 'new' : 'full'} moon`)
 
-  if (ctx.moon.strong) {
-    s += 7
-    notes.push({ good: true, text: `Near ${ctx.moon.phase < 0.25 || ctx.moon.phase > 0.75 ? 'new' : 'full'} moon` })
+  const score = clamp(42 + parts.reduce((s, p) => s + p.points, 0))
+  const open = paddle.score != null
+  return {
+    score: open ? score : null,
+    state: open ? 'ok' : paddle.state,
+    reasons: open ? parts.sort((a, b) => Math.abs(b.points) - Math.abs(a.points)) : [{ good: false, text: paddle.state === 'unknown' ? 'Needs a Paddle Score first' : 'Not a time to be on the water' }],
   }
-
-  const tF = h.temperature_2m
-  if (tF != null && tF < 35) {
-    s -= 10
-    notes.push({ good: false, text: 'Cold, fish are sluggish' })
-  }
-  if (THUNDER(h.weather_code)) {
-    s = Math.min(s, 15)
-    notes.unshift({ good: false, text: 'Thunderstorms nearby' })
-  }
-
-  return { score: clamp(s), notes: rank(notes) }
-}
-
-function rank(notes) {
-  return notes
-}
-
-/** Longest stretch of hours scoring within 8 points of the day's best, during daylight-ish hours. */
-export function bestStretch(rows, key) {
-  if (!rows.length) return null
-  const max = Math.max(...rows.map((r) => r[key].score))
-  if (max < 25) return null
-  let best = null
-  let cur = null
-  rows.forEach((r, i) => {
-    if (r[key].score >= max - 8) {
-      if (!cur) cur = { from: i, to: i }
-      else cur.to = i
-    } else cur = null
-    if (cur && (!best || cur.to - cur.from > best.to - best.from)) best = { ...cur }
-  })
-  return { from: rows[best.from].t, to: rows[best.to].t + 3600, score: max }
 }
 
 const CODES = {
-  0: 'Clear',
-  1: 'Mostly clear',
-  2: 'Partly cloudy',
-  3: 'Overcast',
-  45: 'Fog',
-  48: 'Freezing fog',
-  51: 'Light drizzle',
-  53: 'Drizzle',
-  55: 'Heavy drizzle',
-  56: 'Freezing drizzle',
-  57: 'Freezing drizzle',
-  61: 'Light rain',
-  63: 'Rain',
-  65: 'Heavy rain',
-  66: 'Freezing rain',
-  67: 'Freezing rain',
-  71: 'Light snow',
-  73: 'Snow',
-  75: 'Heavy snow',
-  77: 'Snow grains',
-  80: 'Rain showers',
-  81: 'Rain showers',
-  82: 'Heavy showers',
-  85: 'Snow showers',
-  86: 'Snow showers',
-  95: 'Thunderstorms',
-  96: 'Thunderstorms, hail',
-  99: 'Thunderstorms, hail',
+  0: 'Clear', 1: 'Mostly clear', 2: 'Partly cloudy', 3: 'Overcast', 45: 'Fog', 48: 'Freezing fog',
+  51: 'Light drizzle', 53: 'Drizzle', 55: 'Heavy drizzle', 56: 'Freezing drizzle', 57: 'Freezing drizzle',
+  61: 'Light rain', 63: 'Rain', 65: 'Heavy rain', 66: 'Freezing rain', 67: 'Freezing rain',
+  71: 'Light snow', 73: 'Snow', 75: 'Heavy snow', 77: 'Snow grains',
+  80: 'Rain showers', 81: 'Rain showers', 82: 'Heavy showers', 85: 'Snow showers', 86: 'Snow showers',
+  95: 'Thunderstorms', 96: 'Thunderstorms, hail', 99: 'Thunderstorms, hail',
 }
-export const skyWord = (c) => CODES[c] ?? '—'
+export const skyWord = (c) => CODES[c] ?? 'Not available'
 
-export function compass(deg) {
-  const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW']
-  return dirs[Math.round((((deg ?? 0) % 360) + 360) % 360 / 22.5) % 16]
-}
+const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW']
+export const compass = (deg) => (deg == null ? null : DIRS[Math.round((((deg % 360) + 360) % 360) / 22.5) % 16])
 
 export const inHg = (hpa) => hpa * 0.02953

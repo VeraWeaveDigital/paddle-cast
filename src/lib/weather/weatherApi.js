@@ -1,3 +1,5 @@
+import { wall } from '../time.js'
+
 // Free for commercial use up to 100,000 calls a month, as long as the app credits WeatherAPI.com.
 export const credit = { name: 'WeatherAPI.com', text: 'Powered by', url: 'https://www.weatherapi.com/' }
 
@@ -6,27 +8,21 @@ export const credit = { name: 'WeatherAPI.com', text: 'Powered by', url: 'https:
 const BASE = import.meta.env.VITE_WEATHERAPI_PROXY
 
 /**
- * The free plan has one past day, which covers the 6 hour pressure trend. It is not enough for the
- * cold-water estimate, which needs three or more past days and stays quiet without them.
+ * The free plan has one past day, which covers the 6 hour pressure trend. It is thin for the
+ * cold-water estimate, which wants a week or more and marks anything less as partial or unknown.
  */
 export async function fetchWeather(lat, lon, getJSON) {
   if (!BASE) throw new Error('Set VITE_WEATHERAPI_PROXY to use WeatherAPI.com')
   const get = (path, extra) => getJSON(`${BASE}/${path}?${new URLSearchParams({ q: `${lat.toFixed(2)},${lon.toFixed(2)}`, ...extra })}`)
 
   const forecast = await get('forecast.json', { days: '3', aqi: 'no', alerts: 'no' })
-  const { localtime, localtime_epoch: epoch } = forecast.location
-  const offset = localOffset(localtime, epoch)
-  const yesterday = new Date((epoch + offset - 86400) * 1000).toISOString().slice(0, 10)
+  const { tz_id: tz, localtime_epoch: epoch } = forecast.location
+  const { year, month, day } = wall(epoch, tz)
+  const yesterday = new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10)
   const past = await get('history.json', { dt: yesterday }).catch(() => null)
 
   const days = [...(past?.forecast.forecastday ?? []), ...forecast.forecast.forecastday]
-  return { offset, hours: days.flatMap((d) => d.hour).map(toHour) }
-}
-
-/** UTC offset in seconds, from the place's wall clock ("2026-12-21 9:05") and the matching unix time. */
-function localOffset(localtime, epoch) {
-  const [y, mo, d, h, mi] = localtime.match(/\d+/g).map(Number)
-  return Math.round((Date.UTC(y, mo - 1, d, h, mi) / 1000 - epoch) / 900) * 900
+  return { tz, hours: days.flatMap((d) => d.hour).map(toHour) }
 }
 
 function toHour(h) {
@@ -34,7 +30,7 @@ function toHour(h) {
     t: h.time_epoch,
     temperature_2m: h.temp_f ?? null,
     apparent_temperature: h.feelslike_f ?? null,
-    precipitation_probability: Math.max(Number(h.chance_of_rain ?? 0), Number(h.chance_of_snow ?? 0)),
+    precipitation_probability: h.chance_of_rain == null && h.chance_of_snow == null ? null : Math.max(Number(h.chance_of_rain ?? 0), Number(h.chance_of_snow ?? 0)),
     precipitation: h.precip_in ?? null,
     weather_code: WMO[h.condition?.code] ?? null,
     cloud_cover: h.cloud ?? null,

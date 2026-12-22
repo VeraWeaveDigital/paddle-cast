@@ -22,7 +22,7 @@ import * as weatherApi from './weatherApi.js'
  * @property {number} pressure_msl  sea-level pressure in hPa (the same as mb)
  *
  * @typedef {object} Weather
- * @property {number} offset  the place's UTC offset, seconds
+ * @property {string} tz  the place's time zone, like "America/Chicago"
  * @property {Hour[]} hours  in order, from at least 6 hours before local midnight to 3 days out
  * @property {number} fetchedAt  ms
  */
@@ -34,7 +34,38 @@ if (!provider) throw new Error(`Unknown VITE_WEATHER_PROVIDER. Use one of: ${Obj
 /** Who to thank, and the exact wording and link their terms ask for. */
 export const weatherCredit = provider.credit
 
+// Anything outside these limits is a glitch, not weather. It becomes null, never zero.
+const LIMITS = {
+  temperature_2m: [-80, 140],
+  apparent_temperature: [-110, 170],
+  precipitation_probability: [0, 100],
+  precipitation: [0, 20],
+  weather_code: [0, 99],
+  cloud_cover: [0, 100],
+  visibility: [0, 200000],
+  wind_speed_10m: [0, 250],
+  wind_gusts_10m: [0, 300],
+  wind_direction_10m: [0, 360],
+  pressure_msl: [850, 1090],
+}
+
+/** Rejects a broken answer and blanks impossible values. */
+export function cleanWeather({ tz, hours }) {
+  new Intl.DateTimeFormat('en-US', { timeZone: tz }) // throws if the zone is missing or wrong
+  const seen = new Set()
+  const good = (Array.isArray(hours) ? hours : [])
+    .filter((h) => Number.isFinite(h.t) && !seen.has(h.t) && seen.add(h.t))
+    .sort((a, b) => a.t - b.t)
+    .map((h) => {
+      const row = { t: h.t }
+      for (const [k, [min, max]] of Object.entries(LIMITS)) row[k] = typeof h[k] === 'number' && h[k] >= min && h[k] <= max ? h[k] : null
+      return row
+    })
+  if (good.length < 24) throw new Error('weather')
+  return { tz, hours: good }
+}
+
 /** @returns {Promise<Weather>} */
 export async function fetchWeather(lat, lon) {
-  return { ...(await provider.fetchWeather(lat, lon, getJSON)), fetchedAt: Date.now() }
+  return { ...cleanWeather(await provider.fetchWeather(lat, lon, getJSON)), fetchedAt: Date.now() }
 }

@@ -15,7 +15,7 @@ const HOURLY = [
   'pressure_msl',
 ]
 
-/** Includes the past week to judge how cold the water is. */
+/** Includes the past month to judge how cold the water may be. */
 export async function fetchWeather(lat, lon, getJSON) {
   const params = new URLSearchParams({
     latitude: lat.toFixed(4),
@@ -23,7 +23,7 @@ export async function fetchWeather(lat, lon, getJSON) {
     hourly: HOURLY.join(','),
     timezone: 'auto',
     timeformat: 'unixtime',
-    past_days: '7',
+    past_days: '30',
     forecast_days: '3',
     wind_speed_unit: 'mph',
     temperature_unit: 'fahrenheit',
@@ -31,5 +31,5 @@ export async function fetchWeather(lat, lon, getJSON) {
   })
   const d = await getJSON(`https://api.open-meteo.com/v1/forecast?${params}`)
   const hours = d.hourly.time.map((t, i) => ({ t, ...Object.fromEntries(HOURLY.map((k) => [k, d.hourly[k]?.[i] ?? null])) }))
-  return { offset: d.utc_offset_seconds, hours }
+  return { tz: d.timezone, hours }
 }

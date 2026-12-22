@@ -7,9 +7,8 @@ const DEG = 180 / Math.PI
  * Major periods: about 2 hours centered on the moon overhead (transit) and underfoot.
  * Minor periods: about 1 hour centered on moonrise and moonset.
  */
-export function solunarDay(lat, lon, start) {
+export function solunarDay(lat, lon, start, end = start + 86400) {
   const step = 5 * 60
-  const end = start + 86400
   const alt = (t) => SunCalc.getMoonPosition(new Date(t * 1000), lat, lon).altitude * DEG
   const samples = []
   for (let t = start - step; t <= end + step; t += step) samples.push([t, alt(t)])

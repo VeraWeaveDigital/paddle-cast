@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { compass, inHg, skyWord } from '../lib/scores.js'
-import { fishActivity } from '../lib/pressure.js'
-import { RatingChip } from './ScorePanel.jsx'
+import { pressureWord } from '../lib/pressure.js'
 import { fmtTime } from '../lib/time.js'
 import { Wind, Gauge, Thermo, Drop, Sunrise } from './icons.jsx'
 
-function Tile({ icon, label, children, wide = false }) {
+function Tile({ icon, label, children }) {
   return (
-    <section className={`card flex flex-col p-4 ${wide ? 'col-span-2' : ''}`} aria-label={label}>
-      <h3 className="flex items-center gap-2 text-[13px] font-semibold text-ink-3" style={{ fontFamily: 'var(--font-sans)' }}>
+    <section className="card flex flex-col p-4" aria-label={label}>
+      <h3 className="flex items-center gap-2 text-[0.9375rem] font-semibold text-ink-2" style={{ fontFamily: 'var(--font-sans)' }}>
         <span className="text-ink-2">{icon}</span>
         {label}
       </h3>
@@ -17,7 +16,9 @@ function Tile({ icon, label, children, wide = false }) {
   )
 }
 
-const Big = ({ children }) => <p className="font-display text-[30px] font-bold leading-tight tabular">{children}</p>
+const Big = ({ children }) => <p className="font-display text-[1.75rem] font-bold leading-tight tabular">{children}</p>
+const Unit = ({ children }) => <span className="ml-1 text-base font-semibold text-ink-2">{children}</span>
+const Line = ({ children }) => <p className="text-[0.9375rem] text-ink-2 tabular">{children}</p>
 
 function WindDial({ deg, speed }) {
   // Wind direction is where it comes from, so the arrow points the way it blows.
@@ -25,10 +26,10 @@ function WindDial({ deg, speed }) {
     <svg width="50" height="50" viewBox="-32 -32 64 64" aria-hidden="true" className="-mt-1 shrink-0">
       <circle r="28" fill="none" stroke="rgba(245,247,250,.12)" />
       {['N', 'E', 'S', 'W'].map((d, i) => (
-        <text key={d} x={Math.sin((i * Math.PI) / 2) * 21} y={-Math.cos((i * Math.PI) / 2) * 21 + 3.5} textAnchor="middle" fontSize="9" fill="#8592AB" fontWeight="600">{d}</text>
+        <text key={d} x={Math.sin((i * Math.PI) / 2) * 21} y={-Math.cos((i * Math.PI) / 2) * 21 + 3.5} textAnchor="middle" fontSize="9" fill="#B4BED0" fontWeight="600">{d}</text>
       ))}
-      <g transform={`rotate(${(deg ?? 0) + 180})`}>
-        <path d="M0 -15 L5 -4 L1.4 -5.5 L1.4 13 L-1.4 13 L-1.4 -5.5 L-5 -4 Z" fill={speed > 15 ? '#FF8576' : '#00B8D4'} />
+      <g transform={`rotate(${deg + 180})`}>
+        <path d="M0 -15 L5 -4 L1.4 -5.5 L1.4 13 L-1.4 13 L-1.4 -5.5 L-5 -4 Z" fill={speed > 15 ? '#FF8585' : '#00B8D4'} />
       </g>
     </svg>
   )
@@ -82,69 +83,67 @@ function MoonGlyph({ phase, fraction }) {
   )
 }
 
+const None = () => <p className="font-display text-[1.25rem] font-bold leading-tight text-ink-2">Not available</p>
+const deg = (v) => (v == null ? 'not available' : `${Math.round(v)}°`)
+
 export function Conditions({ day, row }) {
-  if (!row) return null
-  const { offset, sun, moon } = day
+  const { tz, sun, moon } = day
   const { currentPressure: p, pressure3hAgo, pressure6hAgo } = row.pressure
-  const activity = fishActivity(row.pressure)
   const change = (then) => `${p > then ? '+' : ''}${inHg(p - then).toFixed(2)}`
+  const time = (t) => (t ? fmtTime(t, tz) : 'None')
+  const from = compass(row.wind_direction_10m)
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+    <div className="grid grid-cols-1 gap-3 min-[21em]:grid-cols-2 sm:grid-cols-3">
       <Tile icon={<Wind width={16} height={16} />} label="Wind">
-        <div className="flex items-start justify-between gap-1">
-          <Big>{Math.round(row.wind_speed_10m)}<span className="ml-1 text-base font-semibold text-ink-3">mph</span></Big>
-          <WindDial deg={row.wind_direction_10m} speed={row.wind_speed_10m} />
-        </div>
-        <p className="text-[13px] text-ink-2">From the {compass(row.wind_direction_10m)}</p>
-        <p className="text-[13px] text-ink-2 tabular">Gusts {Math.round(row.wind_gusts_10m)} mph</p>
+        {row.wind_speed_10m == null ? (
+          <None />
+        ) : (
+          <div className="flex items-start justify-between gap-1">
+            <Big>{Math.round(row.wind_speed_10m)}<Unit>mph</Unit></Big>
+            {from && <WindDial deg={row.wind_direction_10m} speed={row.wind_speed_10m} />}
+          </div>
+        )}
+        <Line>{from ? `From the ${from}` : 'Direction not available'}</Line>
+        <Line>{row.wind_gusts_10m == null ? 'Gusts not available' : `Gusts ${Math.round(row.wind_gusts_10m)} mph`}</Line>
       </Tile>
 
       <Tile icon={<Gauge width={16} height={16} />} label="Pressure">
-        <Big>{p ? inHg(p).toFixed(2) : '—'}<span className="ml-1 text-base font-semibold text-ink-3">inHg</span></Big>
-        <p className="text-[13px] text-ink-2">
-          {activity?.word ?? 'Trend not available'}
-          {pressure3hAgo != null && <span className="text-ink-3 tabular"> · {change(pressure3hAgo)} in 3 hr</span>}
-          {pressure6hAgo != null && <span className="text-ink-3 tabular">, {change(pressure6hAgo)} in 6 hr</span>}
-        </p>
+        {p == null ? <None /> : <Big>{inHg(p).toFixed(2)}<Unit>inHg</Unit></Big>}
+        <Line>{pressureWord(row.pressure) ?? 'Trend unknown'}</Line>
+        {p != null && pressure3hAgo != null && <Line>{change(pressure3hAgo)} in 3 hr</Line>}
+        {p != null && pressure6hAgo != null && <Line>{change(pressure6hAgo)} in 6 hr</Line>}
         <Sparkline points={day.pressure} mark={row.t} />
-        {activity && (
-          <p className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[13px] text-ink-2">
-            <span>Fish activity by pressure <span className="font-semibold text-ink tabular">{activity.score}</span></span>
-            <RatingChip score={activity.score} />
-          </p>
-        )}
       </Tile>
 
       <Tile icon={<Thermo width={16} height={16} />} label="Air">
-        <Big>{Math.round(row.temperature_2m)}°</Big>
-        <p className="text-[13px] text-ink-2">Feels {Math.round(row.apparent_temperature)}°</p>
-        <p className="text-[13px] text-ink-3 tabular">High {Math.round(day.hi)}° · Low {Math.round(day.lo)}°</p>
+        {row.temperature_2m == null ? <None /> : <Big>{Math.round(row.temperature_2m)}°</Big>}
+        <Line>Feels like {deg(row.apparent_temperature)}</Line>
+        {day.hi != null && <Line>High {deg(day.hi)}, low {deg(day.lo)}</Line>}
       </Tile>
 
       <Tile icon={<Drop width={16} height={16} />} label="Sky and rain">
-        <p className="font-display text-[20px] font-bold leading-tight">{skyWord(row.weather_code)}</p>
-        <p className="mt-1 text-[13px] text-ink-2 tabular">{row.precipitation_probability ?? 0}% chance of rain</p>
-        <p className="text-[13px] text-ink-3 tabular">{row.cloud_cover}% cloud cover</p>
+        <p className="font-display text-[1.25rem] font-bold leading-tight">{skyWord(row.weather_code)}</p>
+        <Line>{row.precipitation_probability == null ? 'Rain chance not available' : `${Math.round(row.precipitation_probability)}% chance of rain or snow`}</Line>
+        <Line>{row.visibility == null ? 'Visibility not available' : row.visibility >= 16000 ? 'Clear for 10+ miles' : `Visibility ${(row.visibility / 1609.34).toFixed(1)} mi`}</Line>
       </Tile>
 
       <Tile icon={<Sunrise width={16} height={16} />} label="Sun">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 text-[14px] tabular">
-          <dt className="text-ink-3">First light</dt><dd className="text-right">{sun.dawn ? fmtTime(sun.dawn, offset) : '—'}</dd>
-          <dt className="text-ink-3">Sunrise</dt><dd className="text-right font-semibold">{sun.sunrise ? fmtTime(sun.sunrise, offset) : '—'}</dd>
-          <dt className="text-ink-3">Sunset</dt><dd className="text-right font-semibold">{sun.sunset ? fmtTime(sun.sunset, offset) : '—'}</dd>
-          <dt className="text-ink-3">Last light</dt><dd className="text-right">{sun.dusk ? fmtTime(sun.dusk, offset) : '—'}</dd>
+        <dl className="grid grid-cols-[1fr_auto] gap-x-3 text-[0.9375rem] tabular">
+          <dt className="text-ink-2">First light</dt><dd className="text-right">{time(sun.dawn)}</dd>
+          <dt className="text-ink-2">Sunrise</dt><dd className="text-right font-semibold">{time(sun.sunrise)}</dd>
+          <dt className="text-ink-2">Sunset</dt><dd className="text-right font-semibold">{time(sun.sunset)}</dd>
+          <dt className="text-ink-2">Last light</dt><dd className="text-right">{time(sun.dusk)}</dd>
         </dl>
       </Tile>
 
       <Tile icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" /></svg>} label="Moon">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <MoonGlyph phase={moon.phase} fraction={moon.fraction} />
           <div>
-            <p className="font-display text-[17px] font-bold leading-tight">{moon.name}</p>
-            <p className="text-[13px] text-ink-2 tabular">{Math.round(moon.fraction * 100)}% lit</p>
+            <p className="font-display text-[1.0625rem] font-bold leading-tight">{moon.name}</p>
+            <Line>{Math.round(moon.fraction * 100)}% lit</Line>
           </div>
         </div>
-        {moon.strong && <p className="mt-2 text-[13px] text-blue-soft">Strong solunar days</p>}
       </Tile>
     </div>
   )

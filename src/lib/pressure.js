@@ -1,3 +1,5 @@
+import { curve } from './curve.js'
+
 /**
  * @typedef {object} PressureReading  All pressures are sea-level hPa (the same as mb).
  * @property {number|null} currentPressure
@@ -10,8 +12,6 @@
 // Smaller moves than these are normal daily wobble.
 const MOVE_3H = 0.6
 const MOVE_6H = 1.2
-const FAST_FALL_3H = -2.5
-const FAST_RISE_3H = 2
 
 /**
  * The last 3 hours decide the trend. If they were quiet, a slow drift over 6 hours still counts.
@@ -30,22 +30,25 @@ export function readPressure(hours, i) {
   const d6 = pressure6hAgo == null ? 0 : currentPressure - pressure6hAgo
   const move = Math.abs(d3) >= MOVE_3H ? d3 : Math.abs(d6) >= MOVE_6H ? d6 : 0
   reading.trend = move > 0 ? 'rising' : move < 0 ? 'falling' : 'steady'
-  reading.fast = d3 <= FAST_FALL_3H || d3 >= FAST_RISE_3H
+  reading.fast = d3 <= -2.5 || d3 >= 2
   return reading
 }
 
-const ACTIVITY = {
-  falling: { word: 'Falling', score: 80, bite: 14, note: 'Falling pressure' },
-  fallingFast: { word: 'Falling fast', score: 65, bite: 6, note: 'Pressure dropping fast' },
-  steady: { word: 'Steady', score: 55, bite: 4 },
-  rising: { word: 'Rising', score: 35, bite: -6, note: 'Rising pressure' },
-  risingFast: { word: 'Rising fast', score: 20, bite: -12, note: 'Pressure rising fast' },
+export function pressureWord({ trend, fast }) {
+  if (!trend) return null
+  const word = trend[0].toUpperCase() + trend.slice(1)
+  return fast ? `${word} fast` : word
 }
 
 /**
- * How active fish are likely to be going by pressure alone: `score` is 0-100, and `bite` is how much
- * the same reading moves the full Bite Score. Null when the trend is unknown.
+ * Points pressure adds to the Bite Score, from -4 to +4, or null without 3 hours of history.
+ * Deliberately small: anglers often report better fishing on falling pressure, but it is a hypothesis,
+ * and one yellow perch feeding study found no significant effect. See docs/scoring.md.
  */
-export function fishActivity({ trend, fast }) {
-  return trend ? ACTIVITY[fast ? `${trend}Fast` : trend] : null
+export function pressureInfluence(r) {
+  if (r.currentPressure == null || r.pressure3hAgo == null) return null
+  const d3 = r.currentPressure - r.pressure3hAgo
+  const d6 = r.pressure6hAgo == null ? null : r.currentPressure - r.pressure6hAgo
+  const move = d6 == null ? d3 : 0.7 * d3 + 0.3 * (d6 / 2)
+  return curve([[-3.5, 1], [-1.5, 4], [0, 0], [1, -2], [3, -4]], move)
 }

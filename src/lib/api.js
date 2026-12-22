@@ -1,38 +1,49 @@
 import { getJSON } from './http.js'
+import { validSpot } from './geo.js'
 import { fetchOfficial } from './launchSources.js'
+import { listLakes, mergeLaunches, RADIUS_MILES, readOsm } from './launches.js'
 
 // Network helpers. Every source here is free and keyless, and allows browser (CORS) requests.
 
-/** US zip code -> { lat, lon, name } using Zippopotam, with Open-Meteo geocoding as a fallback. */
-export async function geocodeZip(zip) {
-  const clean = zip.trim()
-  if (/^\d{5}$/.test(clean)) {
-    try {
-      const d = await getJSON(`https://api.zippopotam.us/us/${clean}`, {}, 10000)
-      const p = d.places?.[0]
-      if (p) {
-        return {
-          lat: +p.latitude,
-          lon: +p.longitude,
-          name: `${p['place name']}, ${p['state abbreviation']}`,
-          zip: clean,
-        }
-      }
-    } catch {
-      /* fall through */
-    }
+/**
+ * Places matching a zip code or town. More than one means the name is shared, so ask which.
+ * Throws 'zip-format' for a wrong-length number and 'not-found' when nothing matches.
+ */
+export async function findPlaces(text) {
+  const q = text.trim().replace(/\s+/g, ' ')
+  if (/^[\d-]+$/.test(q)) {
+    const zip = q.match(/^(\d{5})(-\d{4})?$/)?.[1]
+    if (!zip) throw new Error('zip-format')
+    return [await geocodeZip(zip)]
   }
-  const d = await getJSON(
-    `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(clean)}&count=1&language=en&format=json`,
-  )
-  const r = d.results?.[0]
-  if (!r) throw new Error('not-found')
-  return {
-    lat: r.latitude,
-    lon: r.longitude,
-    name: [r.name, r.admin1 && r.country_code === 'US' ? stateAbbr(r.admin1) : r.country].filter(Boolean).join(', '),
-    zip: clean,
+  const [, town, state] = q.match(/^(.*?)(?:[,\s]+([a-z]{2}))?$/i)
+  const abbr = state && Object.values(STATES).includes(state.toUpperCase()) ? state.toUpperCase() : null
+  const all = await searchTown(abbr ? town : q)
+  const matches = abbr ? all.filter((p) => p.name.endsWith(`, ${abbr}`)) : all
+  if (!matches.length) throw new Error('not-found')
+  const exact = matches.filter((p) => p.town.toLowerCase() === (abbr ? town : q).toLowerCase())
+  const list = exact.length ? exact : matches.slice(0, 1)
+  return list.filter((p, i) => list.findIndex((x) => x.name === p.name) === i)
+}
+
+async function geocodeZip(zip) {
+  try {
+    const p = (await getJSON(`https://api.zippopotam.us/us/${zip}`, {}, 10000)).places?.[0]
+    const at = { lat: Number(p?.latitude), lon: Number(p?.longitude) }
+    if (p && validSpot(at.lat, at.lon)) return { ...at, name: `${p['place name']}, ${p['state abbreviation']}`, zip }
+  } catch {
+    /* fall through to the second service */
   }
+  const [place] = await searchTown(zip)
+  if (!place) throw new Error('not-found')
+  return { ...place, zip }
+}
+
+async function searchTown(q) {
+  const d = await getJSON(`https://geocoding-api.open-meteo.com/v1/search?${new URLSearchParams({ name: q, count: '10', language: 'en', format: 'json', countryCode: 'US' })}`)
+  return (d.results ?? [])
+    .filter((r) => validSpot(r.latitude, r.longitude))
+    .map((r) => ({ lat: r.latitude, lon: r.longitude, town: r.name, name: [r.name, r.admin1 && stateAbbr(r.admin1)].filter(Boolean).join(', ') }))
 }
 
 /** Coordinates -> a friendly place name. Falls back to null quietly. */
@@ -63,48 +74,63 @@ export function getPosition() {
 }
 
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']
-const WATER_CACHE = 'paddlecast.water.v2'
+const WATER_CACHE = 'paddlecast.water.v3'
 const WATER_TTL = 7 * 24 * 3600 * 1000
+const RETRY_TTL = 3600 * 1000
 
-function cacheKey(lat, lon) {
-  return `${lat.toFixed(2)},${lon.toFixed(2)}`
-}
-export function cachedWater(lat, lon) {
+function readCache() {
   try {
-    const all = JSON.parse(localStorage.getItem(WATER_CACHE)) || {}
-    const hit = all[cacheKey(lat, lon)]
-    if (hit && Date.now() - hit.at < WATER_TTL) return shapeWater(hit.els, lat, lon, hit.sites)
+    return JSON.parse(localStorage.getItem(WATER_CACHE)) || {}
   } catch {
-    /* no storage */
+    return {}
   }
-  return null
 }
-function storeWater(lat, lon, els, sites, complete) {
+function storeWater(key, entry) {
   try {
-    const all = JSON.parse(localStorage.getItem(WATER_CACHE)) || {}
-    // If an official list didn't answer, keep this for an hour instead of a week.
-    all[cacheKey(lat, lon)] = { at: complete ? Date.now() : Date.now() - WATER_TTL + 3600 * 1000, els, sites }
-    // keep the five most recent spots
-    const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 5)
+    const keep = Object.entries({ ...readCache(), [key]: entry }).sort((a, b) => b[1].at - a[1].at).slice(0, 5)
     localStorage.setItem(WATER_CACHE, JSON.stringify(Object.fromEntries(keep)))
   } catch {
-    /* no storage */
+    /* no storage, or it's full */
   }
-}
-
-/** Lakes and launches near a spot. Any source can fail without hiding what the others found. */
-export async function fetchWater(lat, lon, radiusM = 20000) {
-  const [osm, official] = await Promise.allSettled([fetchOsm(lat, lon, radiusM), fetchOfficial(lat, lon, radiusM, getJSON)])
-  const { sites, complete } = official.value ?? { sites: [], complete: false }
-  if (osm.status === 'rejected' && !sites.length) throw osm.reason
-  if (osm.status === 'fulfilled') storeWater(lat, lon, osm.value, sites, complete)
-  return { ...shapeWater(osm.value ?? [], lat, lon, sites), lakesMissing: osm.status === 'rejected' }
 }
 
 /**
- * Nearby named lakes and boat launches from OpenStreetMap.
- * Public Overpass servers are often busy, so ask all of them at once, take the first good answer,
- * and the caller remembers it on this device for a week (lakes don't move).
+ * Lakes and launches near a spot. `onUpdate` is called as soon as anything is ready (saved or official
+ * lists come first, the community map can take a minute) and again when the picture is complete.
+ *
+ * Result: { launches, lakes, sources, community: 'loading'|'ok'|'failed', savedAt }
+ * A source that failed is reported, never passed off as "no launches here".
+ */
+export async function loadWaterNearby(lat, lon, onUpdate, miles = RADIUS_MILES) {
+  const radiusM = Math.round(miles * 1609.34)
+  const key = `${lat.toFixed(2)},${lon.toFixed(2)},${miles}`
+  const saved = readCache()[key]
+  const age = saved ? Date.now() - saved.at : Infinity
+  const shape = (sites, els, sources, community, savedAt = null) => {
+    const osm = readOsm(els ?? [], savedAt ?? Date.now())
+    return { launches: mergeLaunches(sites, osm.launches, lat, lon, miles), lakes: listLakes(osm.lakes, lat, lon, miles), sources, community, savedAt }
+  }
+  if (saved) {
+    onUpdate(shape(saved.sites, saved.els, saved.sources, 'ok', saved.at))
+    if (age < (saved.sources.every((s) => s.ok) ? WATER_TTL : RETRY_TTL)) return
+  }
+
+  const osmLoad = fetchOsm(lat, lon, radiusM).then((els) => ({ els }), () => ({ els: null }))
+  const official = await fetchOfficial(lat, lon, radiusM, getJSON)
+  if (!saved && official.sites.length) onUpdate(shape(official.sites, [], official.sources, 'loading'))
+
+  const { els } = await osmLoad
+  if (els) {
+    // A list that failed this time keeps its saved records.
+    const sites = [...official.sites, ...(saved?.sites ?? []).filter((p) => official.sources.some((s) => !s.ok && s.id === p.source.id))]
+    storeWater(key, { at: Date.now(), els, sites, sources: official.sources })
+    onUpdate(shape(sites, els, official.sources, 'ok'))
+  } else if (!saved) onUpdate(shape(official.sites, [], official.sources, 'failed'))
+}
+
+/**
+ * Raw OpenStreetMap records. Public Overpass servers are often busy, so ask all of them at once and
+ * take the first good answer.
  */
 async function fetchOsm(lat, lon, radiusM) {
   const a = `(around:${radiusM},${lat.toFixed(5)},${lon.toFixed(5)})`
@@ -115,7 +141,7 @@ async function fetchOsm(lat, lon, radiusM) {
   nwr["canoe"="put_in"]${a};
   nwr["amenity"="boat_launch"]${a};
 );
-out center tags 500;`
+out center tags 1500;`
   // Busy servers answer 429/502/504 right away, so try a few rounds with growing pauses.
   const delays = [0, 4000, 10000, 20000]
   let lastErr
@@ -158,113 +184,7 @@ async function raceOverpass(q) {
   }
 }
 
-export function distMiles(aLat, aLon, bLat, bLon) {
-  const R = 3958.8
-  const toR = Math.PI / 180
-  const dLat = (bLat - aLat) * toR
-  const dLon = (bLon - aLon) * toR
-  const s = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * toR) * Math.cos(bLat * toR) * Math.sin(dLon / 2) ** 2
-  return 2 * R * Math.asin(Math.sqrt(s))
-}
-
-function shapeWater(els, lat, lon, sites = []) {
-  const pts = els
-    .map((e) => {
-      const la = e.lat ?? e.center?.lat
-      const lo = e.lon ?? e.center?.lon
-      if (la == null) return null
-      return { id: `${e.type}/${e.id}`, lat: la, lon: lo, tags: e.tags || {}, mi: distMiles(lat, lon, la, lo) }
-    })
-    .filter(Boolean)
-
-  const isLaunch = (t) => t.leisure === 'slipway' || t.canoe === 'put_in' || t.amenity === 'boat_launch'
-  const skip = /^(basin|wastewater|reflecting_pool|fountain|moat|canal|ditch|stream_pool|lock)$/
-  const waterRaw = pts.filter((p) => p.tags.natural === 'water' && !isLaunch(p.tags) && !skip.test(p.tags.water || '') && p.tags.name)
-
-  // One entry per water name, nearest first
-  const byName = new Map()
-  for (const w of waterRaw.sort((x, y) => x.mi - y.mi)) {
-    const key = w.tags.name.toLowerCase()
-    if (!byName.has(key)) byName.set(key, w)
-  }
-  const waters = [...byName.values()].slice(0, 25).map((w) => ({
-    id: w.id,
-    kind: 'water',
-    lat: w.lat,
-    lon: w.lon,
-    mi: w.mi,
-    name: w.tags.name,
-    type: waterType(w.tags.water),
-  }))
-
-  // Two lists often place the same ramp a short walk apart; keep the first list's.
-  const sameRamp = (p, q) => distMiles(p.lat, p.lon, q.lat, q.lon) < 0.15
-  const official = sites
-    .filter((p, i) => !sites.slice(0, i).some((q) => (q.src === p.src ? distMiles(p.lat, p.lon, q.lat, q.lon) < 0.03 : sameRamp(p, q))))
-    .map((p) => ({
-      id: `${p.src}/${p.lat.toFixed(5)},${p.lon.toFixed(5)}`,
-      kind: 'launch',
-      lat: p.lat,
-      lon: p.lon,
-      mi: distMiles(lat, lon, p.lat, p.lon),
-      name: p.name,
-      near: p.near,
-      kindWord: p.carryIn ? 'Carry-in launch' : 'Boat ramp',
-      paddleOnly: p.carryIn,
-      access: p.access,
-    }))
-    .filter((p) => p.mi <= 12.5)
-
-  const mapped = pts
-    .filter((p) => isLaunch(p.tags))
-    .sort((x, y) => x.mi - y.mi)
-    .map((p) => {
-      const t = p.tags
-      let near = null
-      let best = 1.2
-      for (const w of waterRaw) {
-        const d = distMiles(p.lat, p.lon, w.lat, w.lon)
-        if (d < best) {
-          best = d
-          near = w.tags.name
-        }
-      }
-      const paddleOnly = t.canoe === 'put_in' && t.leisure !== 'slipway'
-      return {
-        id: p.id,
-        kind: 'launch',
-        lat: p.lat,
-        lon: p.lon,
-        mi: p.mi,
-        name: t.name || (near ? `${near} ${paddleOnly ? 'put-in' : 'launch'}` : paddleOnly ? 'Kayak & canoe put-in' : 'Boat launch'),
-        unnamed: !t.name && !near,
-        near: t.name ? near : null,
-        kindWord: paddleOnly ? 'Kayak & canoe put-in' : 'Boat ramp',
-        paddleOnly,
-        access: /^(private|no|customers)$/.test(t.access || '') ? 'private' : t.fee === 'yes' ? 'fee' : null,
-      }
-    })
-    // Collapse launches at the same spot (OSM often has a node and a way)
-    .filter((p, i, arr) => !arr.slice(0, i).some((q) => distMiles(p.lat, p.lon, q.lat, q.lon) < 0.03))
-    .filter((p) => !official.some((q) => sameRamp(p, q)))
-
-  const launches = [...official, ...mapped].sort((x, y) => x.mi - y.mi).slice(0, 100)
-
-  return { waters, launches }
-}
-
-function waterType(w) {
-  return { reservoir: 'Reservoir', pond: 'Pond', river: 'River', oxbow: 'Oxbow lake', lagoon: 'Lagoon' }[w] || 'Lake'
-}
-
 const STATES = { Alabama: 'AL', Alaska: 'AK', Arizona: 'AZ', Arkansas: 'AR', California: 'CA', Colorado: 'CO', Connecticut: 'CT', Delaware: 'DE', Florida: 'FL', Georgia: 'GA', Hawaii: 'HI', Idaho: 'ID', Illinois: 'IL', Indiana: 'IN', Iowa: 'IA', Kansas: 'KS', Kentucky: 'KY', Louisiana: 'LA', Maine: 'ME', Maryland: 'MD', Massachusetts: 'MA', Michigan: 'MI', Minnesota: 'MN', Mississippi: 'MS', Missouri: 'MO', Montana: 'MT', Nebraska: 'NE', Nevada: 'NV', 'New Hampshire': 'NH', 'New Jersey': 'NJ', 'New Mexico': 'NM', 'New York': 'NY', 'North Carolina': 'NC', 'North Dakota': 'ND', Ohio: 'OH', Oklahoma: 'OK', Oregon: 'OR', Pennsylvania: 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC', 'South Dakota': 'SD', Tennessee: 'TN', Texas: 'TX', Utah: 'UT', Vermont: 'VT', Virginia: 'VA', Washington: 'WA', 'West Virginia': 'WV', Wisconsin: 'WI', Wyoming: 'WY' }
 function stateAbbr(s) {
   return STATES[s] || s
-}
-
-export function directionsUrl(lat, lon) {
-  return `https://www.google.com/maps/dir/?api=1&destination=${lat.toFixed(6)},${lon.toFixed(6)}`
-}
-export function appleMapsUrl(lat, lon, name) {
-  return `https://maps.apple.com/?daddr=${lat.toFixed(6)},${lon.toFixed(6)}&q=${encodeURIComponent(name)}`
 }
