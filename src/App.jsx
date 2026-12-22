@@ -51,15 +51,18 @@ const GPS_ERR = {
   unsupported: "This browser can't share location. Enter a zip code instead.",
 }
 
+// A link ending in ?zip=55401 opens on that place without changing the visitor's saved one.
+const linkedZip = new URLSearchParams(window.location.search).get('zip')?.match(/^\d{5}$/)?.[0]
+
 export default function App() {
-  const [loc, setLoc] = useState(load)
+  const [loc, setLoc] = useState(() => (linkedZip ? null : load()))
   const [weather, setWeather] = useState(null)
   const [wStatus, setWStatus] = useState('idle')
   const [water, setWater] = useState(null)
   const [waterStatus, setWaterStatus] = useState('idle')
   const [dayIndex, setDayIndex] = useState(0)
   const [selected, setSelected] = useState(null)
-  const [busy, setBusy] = useState(null)
+  const [busy, setBusy] = useState(linkedZip ? 'zip' : null)
   const [pickErr, setPickErr] = useState(null)
   const [sheet, setSheet] = useState(false)
   const [coldClosed, setColdClosed] = useState(null)
@@ -97,6 +100,14 @@ export default function App() {
     loadWeather(loc)
     loadWater(loc)
   }, [loc, loadWeather, loadWater])
+
+  useEffect(() => {
+    if (!linkedZip) return
+    geocodeZip(linkedZip)
+      .then((r) => setLoc({ lat: r.lat, lon: r.lon, name: r.name, source: 'zip', zip: r.zip }))
+      .catch(() => setPickErr(`We couldn't look up ${linkedZip}. Try again, or use your location.`))
+      .finally(() => setBusy(null))
+  }, [])
 
   // Refresh the forecast when the app comes back to the foreground after a while.
   useEffect(() => {
