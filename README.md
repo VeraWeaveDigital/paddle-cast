@@ -13,12 +13,23 @@ A VeraWeave product.
 
 All free and keyless, called straight from the browser:
 
-- [Open-Meteo](https://open-meteo.com/) forecast and geocoding
+- [Open-Meteo](https://open-meteo.com/) forecast and geocoding (free for non-commercial use only, see below)
 - [Zippopotam.us](https://zippopotam.us/) for US zip codes
 - [OpenStreetMap](https://www.openstreetmap.org/copyright) via the Overpass API for lakes and launches
 - [BigDataCloud](https://www.bigdatacloud.com/) client reverse geocoding for the place name
 - OpenStreetMap standard tiles, recolored for the dark theme
 - [suncalc](https://github.com/mourner/suncalc) for sun and moon math
+
+- Official launch lists from state agencies and the Bureau of Land Management, listed in `src/lib/launchSources.js`
+
+## Swapping the weather service
+
+Scores and screens read one shape, documented in `src/lib/weather/index.js`. `VITE_WEATHER_PROVIDER` picks the service at build time:
+
+- `open-meteo` (default): no key, non-commercial use only.
+- `weatherapi`: [WeatherAPI.com](https://www.weatherapi.com/), free for commercial use with a credit link, which the footer then shows. Its key must stay secret, so it also needs `VITE_WEATHERAPI_PROXY`, the address of a small server that adds the key.
+
+See `.env.example`.
 
 ## Develop
 

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { compass, inHg, skyWord } from '../lib/scores.js'
+import { fishActivity } from '../lib/pressure.js'
+import { RatingChip } from './ScorePanel.jsx'
 import { fmtTime } from '../lib/time.js'
 import { Wind, Gauge, Thermo, Drop, Sunrise } from './icons.jsx'
 
@@ -83,7 +85,9 @@ function MoonGlyph({ phase, fraction }) {
 export function Conditions({ day, row }) {
   if (!row) return null
   const { offset, sun, moon } = day
-  const p = row.pressure_msl
+  const { currentPressure: p, pressure3hAgo, pressure6hAgo } = row.pressure
+  const activity = fishActivity(row.pressure)
+  const change = (then) => `${p > then ? '+' : ''}${inHg(p - then).toFixed(2)}`
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <Tile icon={<Wind width={16} height={16} />} label="Wind">
@@ -98,10 +102,17 @@ export function Conditions({ day, row }) {
       <Tile icon={<Gauge width={16} height={16} />} label="Pressure">
         <Big>{p ? inHg(p).toFixed(2) : '—'}<span className="ml-1 text-base font-semibold text-ink-3">inHg</span></Big>
         <p className="text-[13px] text-ink-2">
-          {row.trend.word}
-          <span className="text-ink-3 tabular"> · {row.trend.delta > 0 ? '+' : ''}{inHg(row.trend.delta).toFixed(2)} in 3 hr</span>
+          {activity?.word ?? 'Trend not available'}
+          {pressure3hAgo != null && <span className="text-ink-3 tabular"> · {change(pressure3hAgo)} in 3 hr</span>}
+          {pressure6hAgo != null && <span className="text-ink-3 tabular">, {change(pressure6hAgo)} in 6 hr</span>}
         </p>
         <Sparkline points={day.pressure} mark={row.t} />
+        {activity && (
+          <p className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[13px] text-ink-2">
+            <span>Fish activity by pressure <span className="font-semibold text-ink tabular">{activity.score}</span></span>
+            <RatingChip score={activity.score} />
+          </p>
+        )}
       </Tile>
 
       <Tile icon={<Thermo width={16} height={16} />} label="Air">

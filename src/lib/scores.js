@@ -1,5 +1,6 @@
 import { sunAltitude } from './solunar.js'
 import { isFreezing } from './cold.js'
+import { fishActivity, readPressure } from './pressure.js'
 
 const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)))
 
@@ -12,20 +13,6 @@ export function rating(score) {
 
 const THUNDER = (c) => c >= 95
 const lerp = (x, x0, x1, y0, y1) => y0 + ((Math.min(Math.max(x, x0), x1) - x0) / (x1 - x0)) * (y1 - y0)
-
-/** Pressure change over the previous 3 hours, in hPa. */
-export function pressureTrend(hours, i) {
-  const now = hours[i]?.pressure_msl
-  const before = hours[Math.max(0, i - 3)]?.pressure_msl
-  if (now == null || before == null) return { delta: 0, word: 'Steady' }
-  const delta = now - before
-  let word = 'Steady'
-  if (delta <= -2.5) word = 'Falling fast'
-  else if (delta <= -0.6) word = 'Falling'
-  else if (delta >= 2) word = 'Rising fast'
-  else if (delta >= 0.6) word = 'Rising'
-  return { delta, word }
-}
 
 /**
  * Paddle Score: how pleasant and safe it is to be on flat water in a kayak.
@@ -132,20 +119,10 @@ export function biteScore(h, i, ctx) {
     notes.push({ good: true, text: mid < (ctx.sun.sunrise ?? 0) + 5400 ? 'Dawn bite' : 'Dusk bite' })
   }
 
-  const tr = pressureTrend(ctx.hours, i)
-  if (tr.word === 'Falling') {
-    s += 14
-    notes.push({ good: true, text: 'Falling pressure' })
-  } else if (tr.word === 'Falling fast') {
-    s += 6
-    notes.push({ good: true, text: 'Pressure dropping fast' })
-  } else if (tr.word === 'Steady') s += 4
-  else if (tr.word === 'Rising') {
-    s -= 6
-    notes.push({ good: false, text: 'Rising pressure' })
-  } else {
-    s -= 12
-    notes.push({ good: false, text: 'Pressure rising fast' })
+  const activity = fishActivity(readPressure(ctx.hours, i))
+  if (activity) {
+    s += activity.bite
+    if (activity.note) notes.push({ good: activity.bite > 0, text: activity.note })
   }
 
   if ((h.cloud_cover ?? 0) >= 65) {

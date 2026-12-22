@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { fetchWeather, fetchWater, cachedWater, geocodeZip, getPosition, reverseName } from './lib/api.js'
+import { fetchWeather, weatherCredit } from './lib/weather/index.js'
+import { fetchWater, cachedWater, geocodeZip, getPosition, reverseName } from './lib/api.js'
 import { buildDay, currentRowIndex } from './lib/model.js'
 import { fmtDay, fmtRange, fmtTime, fmtWeekday } from './lib/time.js'
 import { rating } from './lib/scores.js'
@@ -389,7 +390,7 @@ function ErrorBlock({ onRetry }) {
   return (
     <div className="card p-6">
       <h1 className="text-[24px] font-bold">The forecast didn't load</h1>
-      <p className="mt-1 text-ink-2">Open-Meteo didn't answer. Check your signal and try again.</p>
+      <p className="mt-1 text-ink-2">{weatherCredit.name} didn't answer. Check your signal and try again.</p>
       <button className="btn btn-primary mt-4" onClick={onRetry}>Try again</button>
     </div>
   )
@@ -436,7 +437,7 @@ function Footer({ weather, onRefresh, refreshing }) {
             </button>
           )}
           <p>
-            Weather by <a className="underline underline-offset-2 hover:text-ink" href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Lakes and launches ©{' '}
+            {weatherCredit.text} <a className="underline underline-offset-2 hover:text-ink" href={weatherCredit.url} target="_blank" rel="noopener">{weatherCredit.name}</a>. Lakes and launches ©{' '}
             <a className="underline underline-offset-2 hover:text-ink" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. More public launches from the Bureau of Land Management and state agencies in Florida, Michigan, Minnesota, Tennessee, Texas, Virginia, Washington and Wisconsin.
           </p>
         </div>

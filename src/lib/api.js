@@ -1,18 +1,7 @@
+import { getJSON } from './http.js'
 import { fetchOfficial } from './launchSources.js'
 
 // Network helpers. Every source here is free and keyless, and allows browser (CORS) requests.
-
-async function getJSON(url, opts = {}, timeoutMs = 20000) {
-  const ctrl = new AbortController()
-  const t = setTimeout(() => ctrl.abort(), timeoutMs)
-  try {
-    const res = await fetch(url, { ...opts, signal: ctrl.signal })
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return await res.json()
-  } finally {
-    clearTimeout(t)
-  }
-}
 
 /** US zip code -> { lat, lon, name } using Zippopotam, with Open-Meteo geocoding as a fallback. */
 export async function geocodeZip(zip) {
@@ -71,46 +60,6 @@ export function getPosition() {
       { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60 * 1000 },
     )
   })
-}
-
-const HOURLY = [
-  'temperature_2m',
-  'apparent_temperature',
-  'precipitation_probability',
-  'precipitation',
-  'weather_code',
-  'cloud_cover',
-  'visibility',
-  'wind_speed_10m',
-  'wind_gusts_10m',
-  'wind_direction_10m',
-  'pressure_msl',
-  'uv_index',
-]
-
-/** Open-Meteo forecast, imperial units, unix timestamps. Includes the past week to judge how cold the water is. */
-export async function fetchWeather(lat, lon) {
-  const params = new URLSearchParams({
-    latitude: lat.toFixed(4),
-    longitude: lon.toFixed(4),
-    hourly: HOURLY.join(','),
-    daily: 'sunrise,sunset,temperature_2m_max,temperature_2m_min',
-    timezone: 'auto',
-    timeformat: 'unixtime',
-    past_days: '7',
-    forecast_days: '3',
-    wind_speed_unit: 'mph',
-    temperature_unit: 'fahrenheit',
-    precipitation_unit: 'inch',
-  })
-  const d = await getJSON(`https://api.open-meteo.com/v1/forecast?${params}`)
-  const h = d.hourly
-  const hours = h.time.map((t, i) => {
-    const row = { t }
-    for (const k of HOURLY) row[k] = h[k]?.[i] ?? null
-    return row
-  })
-  return { offset: d.utc_offset_seconds, tz: d.timezone, hours, fetchedAt: Date.now() }
 }
 
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']

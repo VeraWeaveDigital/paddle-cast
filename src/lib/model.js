@@ -1,7 +1,8 @@
 import { dayStart } from './time.js'
 import { solunarDay, sunTimes } from './solunar.js'
+import { readPressure } from './pressure.js'
 import { coldOutlook } from './cold.js'
-import { paddleScore, biteScore, bestStretch, pressureTrend } from './scores.js'
+import { paddleScore, biteScore, bestStretch } from './scores.js'
 
 /** Everything the dashboard shows for one local day. */
 export function buildDay(weather, loc, dayIndex) {
@@ -21,7 +22,7 @@ export function buildDay(weather, loc, dayIndex) {
     rows.push({
       ...h,
       i,
-      trend: pressureTrend(hours, i),
+      pressure: readPressure(hours, i),
       paddle: paddleScore(h, ctx),
       bite: biteScore(h, i, ctx),
     })
