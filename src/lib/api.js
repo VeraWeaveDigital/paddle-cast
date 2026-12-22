@@ -1,3 +1,5 @@
+import { fetchOfficial } from './launchSources.js'
+
 // Network helpers. Every source here is free and keyless, and allows browser (CORS) requests.
 
 async function getJSON(url, opts = {}, timeoutMs = 20000) {
@@ -122,16 +124,17 @@ export function cachedWater(lat, lon) {
   try {
     const all = JSON.parse(localStorage.getItem(WATER_CACHE)) || {}
     const hit = all[cacheKey(lat, lon)]
-    if (hit && Date.now() - hit.at < WATER_TTL) return shapeWater(hit.els, lat, lon, hit.dnr)
+    if (hit && Date.now() - hit.at < WATER_TTL) return shapeWater(hit.els, lat, lon, hit.sites)
   } catch {
     /* no storage */
   }
   return null
 }
-function storeWater(lat, lon, els, dnr) {
+function storeWater(lat, lon, els, sites, complete) {
   try {
     const all = JSON.parse(localStorage.getItem(WATER_CACHE)) || {}
-    all[cacheKey(lat, lon)] = { at: Date.now(), els, dnr }
+    // If an official list didn't answer, keep this for an hour instead of a week.
+    all[cacheKey(lat, lon)] = { at: complete ? Date.now() : Date.now() - WATER_TTL + 3600 * 1000, els, sites }
     // keep the five most recent spots
     const keep = Object.entries(all).sort((a, b) => b[1].at - a[1].at).slice(0, 5)
     localStorage.setItem(WATER_CACHE, JSON.stringify(Object.fromEntries(keep)))
@@ -140,45 +143,12 @@ function storeWater(lat, lon, els, dnr) {
   }
 }
 
-const DNR = 'https://enterprise.gisdata.mn.gov/aghost/rest/services/us_mn_state_dnr/struc_water_access_sites/FeatureServer/0/query'
-const nearMinnesota = (lat, lon) => lat > 43.3 && lat < 49.6 && lon > -97.5 && lon < -89.2
-
-/** Minnesota DNR's official public water access sites. OpenStreetMap is missing many of these. */
-async function fetchDnr(lat, lon, radiusM) {
-  if (!nearMinnesota(lat, lon)) return []
-  const params = new URLSearchParams({
-    where: '1=1',
-    geometry: `${lon.toFixed(5)},${lat.toFixed(5)}`,
-    geometryType: 'esriGeometryPoint',
-    inSR: '4326',
-    outSR: '4326',
-    distance: String(radiusM),
-    units: 'esriSRUnit_Meter',
-    spatialRel: 'esriSpatialRelIntersects',
-    outFields: 'objectid,access_name,launch_type,alerts',
-    f: 'geojson',
-  })
-  const d = await getJSON(`${DNR}?${params}`)
-  if (!Array.isArray(d.features)) throw new Error('dnr') // ArcGIS reports errors with HTTP 200
-  return d.features
-    .filter((f) => f.geometry)
-    .map(({ geometry, properties: p }) => ({
-      id: p.objectid,
-      lat: geometry.coordinates[1],
-      lon: geometry.coordinates[0],
-      name: p.access_name,
-      type: p.launch_type,
-      alert: p.alerts,
-    }))
-}
-
-/** Lakes and launches near a spot. Either source can fail without hiding what the other found. */
+/** Lakes and launches near a spot. Any source can fail without hiding what the others found. */
 export async function fetchWater(lat, lon, radiusM = 20000) {
-  const [osm, dnr] = await Promise.allSettled([fetchOsm(lat, lon, radiusM), fetchDnr(lat, lon, radiusM)])
-  const sites = dnr.value ?? []
+  const [osm, official] = await Promise.allSettled([fetchOsm(lat, lon, radiusM), fetchOfficial(lat, lon, radiusM, getJSON)])
+  const { sites, complete } = official.value ?? { sites: [], complete: false }
   if (osm.status === 'rejected' && !sites.length) throw osm.reason
-  // Only remember complete answers, so a source that was down gets asked again next time.
-  if (osm.status === 'fulfilled' && dnr.status === 'fulfilled') storeWater(lat, lon, osm.value, sites)
+  if (osm.status === 'fulfilled') storeWater(lat, lon, osm.value, sites, complete)
   return { ...shapeWater(osm.value ?? [], lat, lon, sites), lakesMissing: osm.status === 'rejected' }
 }
 
@@ -248,7 +218,7 @@ export function distMiles(aLat, aLon, bLat, bLon) {
   return 2 * R * Math.asin(Math.sqrt(s))
 }
 
-function shapeWater(els, lat, lon, dnr = []) {
+function shapeWater(els, lat, lon, sites = []) {
   const pts = els
     .map((e) => {
       const la = e.lat ?? e.center?.lat
@@ -278,21 +248,23 @@ function shapeWater(els, lat, lon, dnr = []) {
     type: waterType(w.tags.water),
   }))
 
-  const official = dnr.map((s) => {
-    const carryIn = s.type === 'Carry-In'
-    return {
-      id: `dnr/${s.id}`,
+  // Two lists often place the same ramp a short walk apart; keep the first list's.
+  const sameRamp = (p, q) => distMiles(p.lat, p.lon, q.lat, q.lon) < 0.15
+  const official = sites
+    .filter((p, i) => !sites.slice(0, i).some((q) => (q.src === p.src ? distMiles(p.lat, p.lon, q.lat, q.lon) < 0.03 : sameRamp(p, q))))
+    .map((p) => ({
+      id: `${p.src}/${p.lat.toFixed(5)},${p.lon.toFixed(5)}`,
       kind: 'launch',
-      lat: s.lat,
-      lon: s.lon,
-      mi: distMiles(lat, lon, s.lat, s.lon),
-      name: `${(s.name || 'Public').replace(/ Public Water Access Site$/, '')} launch`,
-      near: null,
-      kindWord: carryIn ? 'Carry-in launch' : 'Boat ramp',
-      paddleOnly: carryIn,
-      access: /clos|washed out/i.test(s.alert || '') ? 'alert' : null,
-    }
-  })
+      lat: p.lat,
+      lon: p.lon,
+      mi: distMiles(lat, lon, p.lat, p.lon),
+      name: p.name,
+      near: p.near,
+      kindWord: p.carryIn ? 'Carry-in launch' : 'Boat ramp',
+      paddleOnly: p.carryIn,
+      access: p.access,
+    }))
+    .filter((p) => p.mi <= 12.5)
 
   const mapped = pts
     .filter((p) => isLaunch(p.tags))
@@ -325,10 +297,9 @@ function shapeWater(els, lat, lon, dnr = []) {
     })
     // Collapse launches at the same spot (OSM often has a node and a way)
     .filter((p, i, arr) => !arr.slice(0, i).some((q) => distMiles(p.lat, p.lon, q.lat, q.lon) < 0.03))
-    // The DNR and OpenStreetMap often place the same ramp a short walk apart; keep the DNR's.
-    .filter((p) => !official.some((q) => distMiles(p.lat, p.lon, q.lat, q.lon) < 0.15))
+    .filter((p) => !official.some((q) => sameRamp(p, q)))
 
-  const launches = [...official, ...mapped].sort((x, y) => x.mi - y.mi).slice(0, 60)
+  const launches = [...official, ...mapped].sort((x, y) => x.mi - y.mi).slice(0, 100)
 
   return { waters, launches }
 }
