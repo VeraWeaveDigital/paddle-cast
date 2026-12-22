@@ -123,7 +123,7 @@ export default function App() {
 
   const today = days?.[0]
   const nowRow = today?.rows[currentRowIndex(today, now)]
-  const decision = today && decide(days, today, nowRow, true)
+  const decision = today && decide(days, today, nowRow, true, { area: !spot })
 
   const day = days?.[dayIndex]
   const nowIdx = dayIndex === 0 && day ? currentRowIndex(day, now) : -1
@@ -269,7 +269,7 @@ export default function App() {
         <section aria-labelledby="water-h">
           <h2 id="water-h" tabIndex={-1} className="scroll-mt-4 text-[1.375rem] font-bold outline-none">Water nearby</h2>
           <p className="mt-1 text-[1rem] text-ink-2">
-            {frozen ? `Launches near ${loc.name}, for once it warms up.` : `Lakes and launches within about ${Math.round(radius)} miles of ${loc.name}.`}
+            {frozen ? `Launches near ${loc.name}, for once it warms up.` : `Lakes and launches within about ${Math.floor(radius)} miles of ${loc.name}.`}
           </p>
           <div className="mt-4">
             <WaterNearby key={`${loc.lat},${loc.lon}`} loc={loc} water={nearby} radius={radius} onRadius={(r) => { setNearby(null); setRadius(r) }} onRetry={() => { setNearby(null); setNearbyTry((n) => n + 1) }} spot={spot} onSpot={chooseSpot} now={now} off={!!frozen} />
@@ -363,7 +363,7 @@ function HourDetail({ day, row, index, isNow, onSelect, onNow }) {
 function Welcome(props) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <div className="weave flex flex-1 flex-col pt-[env(safe-area-inset-top)]">
+      <main className="weave flex flex-1 flex-col pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-10">
           <Mark size={56} />
           <h1 className="mt-6 text-[2.5rem] font-bold leading-[1.02]">Paddle &amp; Cast</h1>
@@ -375,10 +375,10 @@ function Welcome(props) {
           </div>
           <p className="mt-4 text-[0.9375rem] text-ink-2">Your location is saved only on this device. It is sent to the weather, water, map and place-name services that power the app, and nowhere else.</p>
         </div>
-      </div>
-      <div className="mx-auto w-full max-w-md px-5 py-6">
+      </main>
+      <footer className="mx-auto w-full max-w-md px-5 py-6">
         <VeraWeaveCredit />
-      </div>
+      </footer>
     </div>
   )
 }

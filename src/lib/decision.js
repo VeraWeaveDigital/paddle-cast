@@ -3,10 +3,11 @@ import { rating } from './scores.js'
 
 /**
  * The answer at the top of the page: should I go, why, and when next.
+ * `area` means no launch is chosen, so only the weather can be judged, not the water.
  * @returns {{ tone: 'stop'|'caution'|'unknown'|'go', title: string, reason: string|null, next: string|null }}
  */
-export function decide(days, day, row, isNow) {
-  const next = nextWindow(days, day)
+export function decide(days, day, row, isNow, { area = false } = {}) {
+  const next = nextWindow(days, day, isNow ? row : null)
   const top = row?.paddle.issues[0]
   if (!row) return { tone: 'unknown', title: "This hour isn't in the forecast", reason: null, next }
 
@@ -24,7 +25,7 @@ export function decide(days, day, row, isNow) {
   const word = rating(row.paddle.score).word
   const when = isNow ? ' right now' : ''
   if (word === 'Poor') return { tone: 'caution', title: `Rough paddling${when}.`, reason: row.paddle.reasons.filter((r) => !r.good)[0]?.text ?? null, next }
-  const base = { Great: 'Great paddling', Good: 'Good paddling', Fair: 'Fair paddling' }[word]
+  const base = `${word} paddling${area ? ' weather' : ''}`
   if (row.paddle.state === 'caution') return { tone: 'caution', title: `${base}${when}, with cautions.`, reason: `${top.title}. ${top.detail ?? ''}`.trim(), next }
   return { tone: 'go', title: `${base}${when}.`, reason: fishing(row), next }
 }
@@ -36,10 +37,11 @@ function fishing(row) {
   return bite >= 60 ? 'Fishing conditions look good too.' : 'Fishing looks fair.'
 }
 
-function nextWindow(days, day) {
+function nextWindow(days, day, nowRow) {
   for (const d of days.slice(day.index)) {
     const w = d.best.paddle
     if (!w) continue
+    if (nowRow && w.from < nowRow.t + 3600) return `This window lasts until ${fmtTime(w.to, d.tz, { short: true })}. Start by ${fmtTime(w.leaveBy, d.tz, { short: true })}.`
     const label = d.index === 0 ? 'Today' : fmtWeekday(d.start + 43200, d.tz)
     return `Next window: ${label} ${fmtRange(w.from, w.to, d.tz)}. Start by ${fmtTime(w.leaveBy, d.tz, { short: true })}.`
   }

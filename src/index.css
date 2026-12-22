@@ -35,6 +35,7 @@ body {
   font-size: 1rem;
   line-height: 1.55;
   overflow-x: clip;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 }
 * { min-width: 0; }
@@ -96,6 +97,14 @@ button { cursor: pointer; }
 .sheet-wide { max-width: 40rem; }
 .sheet::backdrop { background: rgb(4 8 18 / .7); }
 @media (min-width: 40rem) { .sheet { margin: auto; border-radius: 28px; } }
+
+summary { list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: ""; flex: none; width: .5rem; height: .5rem; margin-left: .6rem; transform: translateY(-2px) rotate(45deg);
+  border: solid currentColor; border-width: 0 2px 2px 0; transition: transform .15s;
+}
+details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 
 .skip { position: absolute; left: 1rem; top: -4rem; z-index: 3000; padding: .75rem 1rem; border-radius: 12px; background: var(--color-teal); color: var(--color-navy); font-weight: 600; }
 .skip:focus { top: .75rem; }

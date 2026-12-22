@@ -113,6 +113,7 @@ export function biteScore(h, i, ctx, paddle) {
   return {
     score: open ? score : null,
     state: open ? 'ok' : paddle.state,
+    issues: paddle.issues,
     reasons: open ? parts.sort((a, b) => Math.abs(b.points) - Math.abs(a.points)) : [{ good: false, text: paddle.state === 'unknown' ? 'Needs a Paddle Score first' : 'Not a time to be on the water' }],
   }
 }

@@ -65,7 +65,7 @@ function MapView({ loc, items, activeId, onPick, off }) {
         p.access
           ? L.divIcon({ className: `pin-launch ${off || p.access !== 'public' ? 'is-off' : ''}`, html: `<span>${launchSvg}</span>`, iconSize: [30, 30], iconAnchor: [15, 34], popupAnchor: [0, -30] })
           : L.divIcon({ className: 'pin-water', html: '<span></span>', iconSize: [14, 14], popupAnchor: [0, -8] })
-      const mk = L.marker([p.lat, p.lon], { icon, title: p.name, alt: p.name, riseOnHover: true })
+      const mk = L.marker([p.lat, p.lon], { icon, title: p.name, keyboard: false, riseOnHover: true })
       mk.bindPopup(`<strong>${esc(p.name)}</strong><br><span style="color:#B4BED0">${esc(subline(p))} · ${esc(miles(p.mi))}</span><br>Details are in the list below.`)
       mk.on('click', () => pick.current(p.id))
       mk.addTo(layer.current)
@@ -109,7 +109,7 @@ const ACCESS = [
 ]
 
 function MapChoice({ p }) {
-  const cls = 'btn btn-quiet flex-1 whitespace-nowrap !px-3'
+  const cls = 'btn btn-quiet flex-1 basis-[9.5rem] whitespace-nowrap !px-3'
   return (
     <div className="flex flex-wrap gap-2" role="group" aria-label={`Directions to ${p.name}`}>
       <a className={cls} href={googleMapsUrl(p.lat, p.lon)} target="_blank" rel="noopener" aria-label={`Directions to ${p.name} in Google Maps`}><Directions width={16} height={16} />Google Maps</a>
@@ -222,7 +222,7 @@ export function WaterNearby({ loc, water, radius, onRadius, onRetry, spot, onSpo
       <TabPanel id="water" value={tab}>
         <Coverage water={water} now={now} onRetry={onRetry} />
         {tab === 'launch' && launches.length > 0 && (
-          <div className="mt-4 grid gap-3 min-[24em]:grid-cols-2">
+          <div className="mt-4 grid gap-3 min-[30em]:grid-cols-2">
             <label className="text-[0.9375rem] font-semibold">
               Access
               <select className="field mt-1" value={shownAccess} onChange={(e) => setAccess(e.target.value)}>
