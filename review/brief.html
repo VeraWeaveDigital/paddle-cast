@@ -15,12 +15,12 @@ a{color:#5FD8EA}li{margin:.4rem 0}p,li{color:#D5DCE8}strong{color:#F5F7FA}
 </head>
 <body><main>
 <h1>Paddle &amp; Cast: review guide</h1>
-<p>Paddle &amp; Cast is a mobile web app that tells kayakers and anglers in the United States whether it is worth going out. It scores each hour for paddling and for fishing, and lists nearby lakes and boat launches with directions.</p>
+<p>Paddle &amp; Cast is a mobile web app that tells kayakers and anglers in the United States whether it is worth going out. It opens with Go, Caution or Avoid, then the best nearby launches to consider, then the detail behind both. It covers kayaks only.</p>
 
 <h2>Open the review copy</h2>
 <ul>
-<li><a href="./?zip=56657">Marcell, Minnesota</a>: winter, with the freezing warning</li>
-<li><a href="./?zip=32801">Orlando, Florida</a>: mild weather</li>
+<li><a href="./?zip=56657">Marcell, Minnesota</a>: winter, too cold to launch</li>
+<li><a href="./?zip=32801">Orlando, Florida</a>: mild weather, with places to compare</li>
 <li>Any US zip code works: add <code>?zip=</code> and the zip to the address</li>
 <li><a href="https://github.com/VeraWeaveDigital/paddle-cast/tree/claude/project-thread-yth4z7">Source code for this copy</a></li>
 </ul>
@@ -28,31 +28,36 @@ a{color:#5FD8EA}li{margin:.4rem 0}p,li{color:#D5DCE8}strong{color:#F5F7FA}
 
 <h2>What it does</h2>
 <ul>
-<li><strong>Paddle Score, 0 to 100.</strong> Mostly wind. Gusts, rain, cold, fog and darkness lower it. A likely frozen lake or a day that stays at or below freezing caps it at 5, a freezing hour at 20, and likely dangerously cold water at 39.</li>
-<li><strong>Bite Score, 0 to 100.</strong> Moon-based feeding windows, dawn and dusk, pressure trend, cloud, light chop and moon phase.</li>
-<li><strong>Fish activity by pressure.</strong> Falling 80, falling fast 65, steady 55, rising 35, rising fast 20. The trend compares pressure now with 3 and 6 hours ago.</li>
-<li><strong>Freezing warning.</strong> "Probably not worth it" pops up once a day per place when it is 32°F or below, when the whole day stays that cold, or when the past week averaged 32°F or below.</li>
-<li><strong>Launches.</strong> OpenStreetMap everywhere, plus official lists for Florida, Michigan, Minnesota, Tennessee, Texas, Virginia, Washington, Wisconsin and Bureau of Land Management ramps.</li>
+<li><strong>Go, Caution or Avoid.</strong> One word, the main reason, and the time until last light. "Go" needs enough good time for the whole trip and the way back.</li>
+<li><strong>Best places.</strong> Three nearby launches compared for the day, with the reason, distance, launch type and directions. In the evening it looks at the next day.</li>
+<li><strong>Safety first.</strong> Ice, dangerous cold, storms, dense fog, strong wind, darkness and official warnings remove the score instead of lowering it. Missing information is never treated as good news.</li>
+<li><strong>Paddle and Bite Scores, 0 to 100.</strong> Paddle is mostly wind. Bite is an experimental estimate from light, moon, cloud, light wind and a small pressure effect. No Paddle Score means no Bite Score.</li>
+<li><strong>Launches.</strong> OpenStreetMap everywhere, plus official lists for Florida, Michigan, Minnesota, Tennessee, Texas, Virginia, Washington, Wisconsin and Bureau of Land Management ramps. Each shows its source and access.</li>
+<li><strong>My Trips.</strong> A private journal kept only on the device.</li>
 </ul>
+<p>More detail: <a href="https://github.com/VeraWeaveDigital/paddle-cast/blob/claude/project-thread-yth4z7/docs/scoring.md">scoring rules</a>, <a href="https://github.com/VeraWeaveDigital/paddle-cast/blob/claude/project-thread-yth4z7/docs/launch-data.md">launch data</a>, <a href="https://github.com/VeraWeaveDigital/paddle-cast/blob/claude/project-thread-yth4z7/docs/providers.md">outside services</a>, <a href="https://github.com/VeraWeaveDigital/paddle-cast/blob/claude/project-thread-yth4z7/docs/qa-matrix.md">QA matrix</a>.</p>
 
 <h2>Screenshots</h2>
-<p>Taken at phone size on December 21, 2026 with real weather and official launch data. The OpenStreetMap lakes, launches and map background were not available where these were taken, so the maps look empty and lakes are missing here. They load in the app itself.</p>
+<p>Taken at phone size on the evening of December 21, 2026 with real weather and official launch lists. The community map couldn't be reached from the test machine, so lakes show as 0 and some launches are missing. The first picture uses made-up test conditions, to show what "Go" looks like.</p>
 <div class="shots">
-<figure><img src="screenshots/freezing-popup.png" alt="Pop-up with a kayaker frozen into a lake and the words Probably not worth it" loading="lazy"><figcaption>Freezing pop-up</figcaption></figure>
-<figure><img src="screenshots/minnesota-top.png" alt="Minnesota dashboard showing a Paddle Score of 5" loading="lazy"><figcaption>Minnesota, top of the page</figcaption></figure>
-<figure><img src="screenshots/minnesota-conditions.png" alt="Conditions cards for wind, pressure, air, sky, sun and moon" loading="lazy"><figcaption>Minnesota, conditions</figcaption></figure>
-<figure><img src="screenshots/minnesota-water.png" alt="Launch list near Marcell, Minnesota, with Bello Lake" loading="lazy"><figcaption>Minnesota, launches</figcaption></figure>
-<figure><img src="screenshots/orlando-top.png" alt="Orlando dashboard with Paddle and Bite Scores" loading="lazy"><figcaption>Orlando, top of the page</figcaption></figure>
-<figure><img src="screenshots/orlando-hours.png" alt="Orlando hour by hour chart" loading="lazy"><figcaption>Orlando, hour by hour</figcaption></figure>
-<figure><img src="screenshots/orlando-water.png" alt="Orlando launch list" loading="lazy"><figcaption>Orlando, launches</figcaption></figure>
+<figure><img src="screenshots/example-go.png" alt="Go, with 8 hours 49 minutes until last light, above a list of best places" loading="lazy"><figcaption>Test conditions: Go</figcaption></figure>
+<figure><img src="screenshots/orlando-top.png" alt="Avoid, too dark to paddle now, above best places on Tuesday" loading="lazy"><figcaption>Orlando, evening</figcaption></figure>
+<figure><img src="screenshots/orlando-hours.png" alt="Trip length, three days and an hour by hour chart" loading="lazy"><figcaption>Orlando, plan a trip</figcaption></figure>
+<figure><img src="screenshots/orlando-water.png" alt="Map of launches with a note to use two fingers to move it" loading="lazy"><figcaption>Orlando, map</figcaption></figure>
+<figure><img src="screenshots/orlando-pin.png" alt="Map pop-up for a launch with Google Maps and Apple Maps buttons" loading="lazy"><figcaption>Orlando, directions from a pin</figcaption></figure>
+<figure><img src="screenshots/freezing-popup.png" alt="Pop-up with a kayaker frozen into a lake: Probably not worth it. Avoid launching." loading="lazy"><figcaption>Freezing pop-up</figcaption></figure>
+<figure><img src="screenshots/minnesota-top.png" alt="Avoid launching, ice and dangerously cold water are possible, no score" loading="lazy"><figcaption>Minnesota, top of the page</figcaption></figure>
+<figure><img src="screenshots/minnesota-water.png" alt="Greyed out launch pins near Marcell, Minnesota" loading="lazy"><figcaption>Minnesota, map</figcaption></figure>
 </div>
 
 <h2>Known limits</h2>
 <ul>
-<li>In the 42 states without an official list, launches can be missing.</li>
-<li>Water temperature and ice are estimated from the past week's air temperature, not measured.</li>
-<li>Score weights are reasoned starting points. They have not been checked against real trips or catches.</li>
+<li>The app can't establish that a trip is safe. Its cutoffs are cautious starting points that haven't been checked against real trips or catches.</li>
+<li>Water temperature and ice are usually estimated from recent air temperature. A nearby USGS reading is used only when it is on the same water.</li>
+<li>Offshore wind isn't assessed. Tides, river hazards and local rules need checking elsewhere.</li>
+<li>In the 42 states without an official list, launches can be missing. No launch has been visited for this app.</li>
 <li>Lake and map data come from free public servers that are sometimes slow.</li>
+<li>Tested in a phone-size browser, not on real phones or with VoiceOver or TalkBack.</li>
 </ul>
 
 <h2>Where feedback helps most</h2>
