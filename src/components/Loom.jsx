@@ -46,7 +46,7 @@ export function Loom({ day, selected, onSelect, now }) {
           ref={ref}
           role="group"
           aria-label="Scores by hour. Use the left and right arrow keys to change the hour."
-          className="absolute inset-0 grid gap-[2px]"
+          className="absolute inset-0 grid"
           style={{ gridTemplateColumns: `repeat(${rows.length}, minmax(0,1fr))` }}
           onKeyDown={onKeyDown}
         >

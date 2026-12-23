@@ -1,9 +1,9 @@
 // The three answers, each with its own word, shape and color, so none of them relies on color.
 export const TONES = {
-  go: { word: 'Go', border: 'border-teal', text: 'text-teal-soft', chip: 'bg-teal text-navy' },
-  caution: { word: 'Caution', border: 'border-fair', text: 'text-fair', chip: 'bg-fair text-navy' },
-  stop: { word: 'Avoid', border: 'border-poor', text: 'text-poor', chip: 'bg-poor text-navy' },
-  unknown: { word: "Can't say", border: 'border-ink-3', text: 'text-ink', chip: 'bg-ink-2 text-navy' },
+  go: { word: 'Go', text: 'text-teal-soft', chip: 'bg-teal text-navy' },
+  caution: { word: 'Caution', text: 'text-fair', chip: 'bg-fair text-navy' },
+  stop: { word: 'Avoid', text: 'text-poor', chip: 'bg-poor text-navy' },
+  unknown: { word: "Can't say", text: 'text-ink', chip: 'bg-ink-2 text-navy' },
 }
 
 const SHAPES = {

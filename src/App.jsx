@@ -8,6 +8,7 @@ import { rating } from './lib/scores.js'
 import { isFreezing } from './lib/cold.js'
 import { DEFAULT_PLAN, load, MODEL_VERSION, save } from './lib/settings.js'
 import { RADIUS_MILES } from './lib/launches.js'
+import { distMiles } from './lib/geo.js'
 import { useCompared, useNow, usePlaceData } from './usePlaceData.js'
 import { Mark, VeraWeaveCredit } from './components/Brand.jsx'
 import { LocationPicker } from './components/LocationPicker.jsx'
@@ -21,8 +22,10 @@ import { TabPanel, Tabs } from './components/Tabs.jsx'
 import { Sheet } from './components/Sheet.jsx'
 import { BestPlaces } from './components/BestPlaces.jsx'
 import { ToneChip, TONES } from './components/Tone.jsx'
+import { Scene, sceneFor } from './components/Scene.jsx'
+import { TabBar } from './components/TabBar.jsx'
 import { FrozenScene } from './components/FrozenScene.jsx'
-import { Pin, Refresh, Paddle, Fish } from './components/icons.jsx'
+import { Chevron, Map as MapIcon, Pin, Refresh, Paddle, Fish } from './components/icons.jsx'
 
 const Journal = lazy(() => import('./components/Journal.jsx'))
 
@@ -40,9 +43,20 @@ const savedPlace = () => {
   return Number.isFinite(l?.lat) && Number.isFinite(l?.lon) ? l : null
 }
 
+// Every visit starts from where the visitor is now. Their last GPS spot can show while we check;
+// a place they looked up is only a fallback, so it never passes for where they are.
+const lastPlace = savedPlace()
+const MOVED_MILES = 1
+const LOC_NOTES = {
+  checking: 'Checking where you are now…',
+  here: 'Your current location',
+  fallback: "We couldn't get your location. Showing your last place.",
+}
+
 export default function App() {
   const now = useNow()
-  const [loc, setLoc] = useState(() => (linkedZip ? null : savedPlace()))
+  const [loc, setLoc] = useState(() => (!linkedZip && lastPlace?.source === 'gps' ? lastPlace : null))
+  const [locNote, setLocNote] = useState(() => (loc ? 'checking' : null))
   const [spot, setSpot] = useState(null)
   const [radius, setRadius] = useState(RADIUS_MILES)
   const [nearby, setNearby] = useState(null)
@@ -63,6 +77,7 @@ export default function App() {
   const goTo = useCallback((l, { remember = true } = {}) => {
     if (remember) save('location.v1', l)
     setLoc(l)
+    setLocNote(l.source === 'gps' ? 'here' : null)
     setSpot(null)
     setRadius(RADIUS_MILES)
     setNearby(null)
@@ -101,9 +116,42 @@ export default function App() {
       }),
     [pick, goTo],
   )
+  // Asking for the position is what makes the browser show its permission question.
+  const locateOnOpen = useCallback(
+    () =>
+      pick('gps', async (current) => {
+        try {
+          const p = await getPosition()
+          if (!current()) return
+          if (lastPlace?.source === 'gps' && distMiles(p.lat, p.lon, lastPlace.lat, lastPlace.lon) < MOVED_MILES) {
+            setLoc((l) => l ?? lastPlace)
+            return setLocNote('here')
+          }
+          const name = (await reverseName(p.lat, p.lon)) || 'Your location'
+          if (current()) goTo({ ...p, name, source: 'gps' })
+        } catch (e) {
+          if (!lastPlace) throw e
+          if (!current()) return
+          setLoc(lastPlace)
+          setLocNote('fallback')
+        }
+      }),
+    [pick, goTo],
+  )
   useEffect(() => {
     if (linkedZip) searchFor(linkedZip, { remember: false })
-  }, [searchFor])
+    else locateOnOpen()
+  }, [searchFor, locateOnOpen])
+  // Once someone starts doing something else, a late position must not move the page under them.
+  const stopLocating = () => {
+    search.current++
+    setBusy(null)
+    setLocNote((n) => (n === 'checking' ? null : n))
+  }
+  const openSheet = (name) => {
+    stopLocating()
+    setOpen(name)
+  }
 
   const [nearbyTry, setNearbyTry] = useState(0)
   useEffect(() => {
@@ -125,7 +173,7 @@ export default function App() {
   const compared = useCompared(nearby?.launches, alerts, !spot && !!planDay)
 
   const picker = { onGps: useGps, onSearch: searchFor, onChoose: (c) => goTo({ ...c, source: 'zip' }), choices, busy, error: pickError }
-  if (!loc) return <Welcome {...picker} />
+  if (!loc) return <Welcome {...picker} last={linkedZip ? null : lastPlace} onLast={() => { stopLocating(); goTo(lastPlace) }} />
 
   const today = days?.[0]
   const nowRow = today?.rows[currentRowIndex(today, now)]
@@ -147,6 +195,7 @@ export default function App() {
   }
 
   const chooseSpot = (p) => {
+    stopLocating()
     setSpot(p)
     setSelectedAt(null)
     setDayIndex(0)
@@ -180,26 +229,32 @@ export default function App() {
   const stale = weather && now - weather.fetchedAt / 1000 > STALE_AFTER
 
   return (
-    <div className="min-h-dvh pb-[env(safe-area-inset-bottom)]">
+    <div className="page min-h-dvh">
       <a href="#decision" className="skip">Skip to conditions</a>
       <p className="sr-only" role="status">{decision && status !== 'loading' ? `${place.name}. ${TONES[decision.tone].word}. ${decision.title}` : ''}</p>
-      <header className={`border-b border-[var(--line)] pt-[env(safe-area-inset-top)] ${decision?.tone === 'go' ? 'weave' : 'bg-deep'}`}>
-        <div className="mx-auto max-w-5xl px-4 py-3 sm:px-6">
-          <div className="flex items-center justify-between gap-3">
+      <header>
+        <div className="relative">
+        <Scene kind={today ? sceneFor({ tone: decision.tone, frozen: !!frozen, now, sun: today.sun }) : 'night'} paddling={decision?.tone === 'go'} />
+        <div className="relative mx-auto max-w-5xl px-4 pb-[100px] pt-[calc(.75rem+env(safe-area-inset-top))] sm:px-6 sm:pb-[124px]">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2.5">
             <div className="flex items-center gap-2.5">
-              <Mark size={34} />
-              <span className="font-display text-[1.125rem] font-bold leading-tight tracking-tight">Paddle &amp; Cast</span>
+              <Mark size={38} />
+              <span className="font-display text-[1.25rem] font-bold leading-tight tracking-tight">Paddle &amp; Cast</span>
             </div>
-            <button type="button" className="btn btn-quiet shrink-0 !px-3.5" onClick={() => setOpen('trips')}>My Trips</button>
-          </div>
-          <button type="button" className="btn btn-quiet mt-3 w-full !justify-start !px-3.5 text-left" onClick={() => setOpen('place')}>
+            <button type="button" className="btn btn-glass trips-top shrink-0 sm:order-1" onClick={() => openSheet('trips')}>My Trips</button>
+          <button type="button" className="btn btn-glass w-full flex-wrap !justify-start !gap-y-0 !rounded-2xl !px-3.5 text-left sm:!max-w-[26rem]" onClick={() => openSheet('place')}>
             <Pin width={18} height={18} className="shrink-0 text-teal-soft" />
-            <span className="flex-1 py-1.5 leading-tight [overflow-wrap:anywhere]">{loc.name}</span>
-            <span className="shrink-0 font-sans font-normal text-teal-soft">Change</span>
+            <span className="flex-1 basis-[min(10rem,70%)] py-2 leading-tight [overflow-wrap:anywhere]">
+              {loc.name}
+              {locNote && <span className="mt-1 block font-sans text-[0.9375rem] font-normal leading-snug text-ink">{LOC_NOTES[locNote]}</span>}
+            </span>
+            <span className="ml-auto flex shrink-0 items-center gap-0.5 py-1 text-teal-soft">Change<Chevron width={16} height={16} /></span>
           </button>
+          </div>
+        </div>
         </div>
 
-        <div className="mx-auto max-w-5xl px-4 pb-6 pt-2 sm:px-6 sm:pb-8">
+        <div className="mx-auto max-w-5xl px-4 pb-2 pt-1 sm:px-6">
           {!today ? (
             status === 'error' ? <ErrorBlock onRetry={reload} /> : <HeroSkeleton />
           ) : (
@@ -216,11 +271,11 @@ export default function App() {
               {stale && status === 'loading' && <p role="status" className="mt-2 text-[0.9375rem] text-ink-2">Getting a fresh forecast.</p>}
               <Verdict decision={decision} sun={today.sun} now={now} />
               {!spot && planDay && <BestPlaces weather={weather} day={planDay} compared={compared} looking={!nearby || nearby.community === 'loading'} plan={plan} now={now} onSpot={chooseSpot} />}
-              {!spot && <p className="mt-3 text-[0.9375rem]"><a className="inline-flex min-h-[44px] items-center text-teal-soft underline underline-offset-2" href="#water-h">See the map and all launches</a></p>}
+              {!spot && <a className="btn btn-quiet mt-4 w-full sm:w-auto" href="#water-h"><MapIcon width={18} height={18} />See the map and all launches</a>}
               {nowRow && (
-                <div className="mt-4 grid grid-cols-1 gap-3 min-[22.5em]:grid-cols-2">
+                <div className={`mt-6 grid grid-cols-1 gap-3 ${nowRow.paddle.score == null ? 'sm:grid-cols-2' : 'min-[21em]:grid-cols-2'}`}>
                   <ScorePanel label="Paddle" icon={<Paddle width={18} height={18} />} color="#00B8D4" of={nowRow.paddle} />
-                  <ScorePanel label="Bite" icon={<Fish width={18} height={18} />} color="#7EA9FF" of={nowRow.bite} note={nowRow.bite.score != null && 'Rough guess, not your odds of a catch.'} />
+                  <ScorePanel label="Bite" icon={<Fish width={18} height={18} />} color="#7EA9FF" of={nowRow.bite} note={nowRow.bite.score != null && 'A rough guess, not your odds.'} />
                 </div>
               )}
               {spot && <SpotCard spot={spot} status={water ? 'ready' : 'loading'} body={water} now={now} backTo={loc.name} onBack={() => { setSpot(null); setSelectedAt(null) }} />}
@@ -229,17 +284,17 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl space-y-10 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-5xl space-y-12 px-4 py-10 sm:px-6">
         {day && row && (
           <>
             <section aria-labelledby="day-h">
-              <h2 id="day-h" className="text-[1.375rem] font-bold">Plan a trip</h2>
+              <h2 id="day-h" tabIndex={-1} className="scroll-mt-5 text-[1.5rem] font-bold outline-none">Plan a trip</h2>
               <PlanSettings plan={plan} onChange={updatePlan} />
               <Tabs
                 id="day"
                 label="Day"
-                className="mt-4 grid grid-cols-3 gap-2"
-                tabClass={(on) => `min-h-[52px] rounded-2xl px-2 py-1.5 text-center leading-tight ${on ? 'bg-teal text-navy' : 'bg-panel text-ink-2 hover:text-ink'}`}
+                className="mt-3 grid grid-cols-3 gap-1 rounded-[20px] border border-[var(--line)] bg-panel p-1"
+                tabClass={(on) => `min-h-[54px] rounded-2xl px-1 py-1.5 text-center leading-tight transition-colors ${on ? 'bg-teal text-navy' : 'text-ink-2 hover:bg-raised hover:text-ink'}`}
                 tabs={days.map((d) => ({
                   id: d.index,
                   content: (
@@ -265,8 +320,8 @@ export default function App() {
             </section>
 
             <section aria-labelledby="cond-h">
-              <h2 id="cond-h" className="text-[1.375rem] font-bold">
-                Conditions <span className="font-sans text-[1rem] font-normal text-ink-2">{fmtWeekday(row.t, day.tz)} at {fmtTime(row.t, day.tz, { short: true })}</span>
+              <h2 id="cond-h" className="flex flex-wrap items-baseline justify-between gap-x-3 text-[1.5rem] font-bold">
+                Conditions <span className="font-sans text-[1rem] font-normal tracking-normal text-ink-2">{fmtWeekday(row.t, day.tz)} at {fmtTime(row.t, day.tz, { short: true })}</span>
               </h2>
               <div className="mt-4"><Conditions day={day} row={row} /></div>
             </section>
@@ -274,7 +329,7 @@ export default function App() {
         )}
 
         <section aria-labelledby="water-h">
-          <h2 id="water-h" tabIndex={-1} className="scroll-mt-4 text-[1.375rem] font-bold outline-none">Water nearby</h2>
+          <h2 id="water-h" tabIndex={-1} className="scroll-mt-5 text-[1.5rem] font-bold outline-none">Water nearby</h2>
           <p className="mt-1 text-[1rem] text-ink-2">
             {frozen ? `Launches near ${loc.name}, for once it warms up.` : `Lakes and launches within about ${Math.floor(radius)} miles of ${loc.name}.`}
           </p>
@@ -287,6 +342,8 @@ export default function App() {
       </main>
 
       <Footer weather={weather} tz={weather?.tz} onRefresh={reload} refreshing={status === 'loading'} sources={nearby?.sources ?? []} />
+
+      <TabBar onTrips={() => openSheet('trips')} />
 
       {frozen && !open && coldClosed !== coldId && (
         <Sheet label="Too cold to paddle" onClose={closeCold}>
@@ -320,13 +377,13 @@ export default function App() {
 function Verdict({ decision: d, sun, now }) {
   const light = sun.dawn && sun.dusk && (now < sun.dawn ? `${fmtSpan(sun.dawn - now)} until first light` : now < sun.dusk ? `${fmtSpan(sun.dusk - now)} until last light` : null)
   return (
-    <div className={`mt-3 border-l-4 pl-4 ${TONES[d.tone].border}`}>
+    <div className="mt-2.5">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <ToneChip tone={d.tone} big />
         {light && <p className="text-[1rem] font-semibold tabular">{light}</p>}
       </div>
-      <h1 className="mt-2.5 max-w-[24ch] text-[1.75rem] font-bold leading-[1.12] sm:text-[2.375rem]">{d.title}</h1>
-      {d.reason && <p className="mt-2 max-w-[56ch] text-[1rem]">{d.reason}</p>}
+      <h1 className="mt-3 max-w-[22ch] text-[2rem] font-bold leading-[1.1] sm:text-[2.625rem]">{d.title}</h1>
+      {d.reason && <p className="mt-2 max-w-[56ch] text-[1.0625rem]">{d.reason}</p>}
       {d.next && <p className="mt-2 max-w-[56ch] text-[1rem] text-ink-2 tabular">{d.next}</p>}
     </div>
   )
@@ -358,18 +415,23 @@ function HourDetail({ day, row, index, isNow, onSelect, onNow }) {
   )
 }
 
-function Welcome(props) {
+function Welcome({ last, onLast, ...props }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <main className="weave flex flex-1 flex-col pt-[env(safe-area-inset-top)]">
-        <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center px-5 py-10">
-          <Mark size={56} />
-          <h1 className="mt-6 text-[2.5rem] font-bold leading-[1.02]">Paddle &amp; Cast</h1>
+      <main className="relative flex flex-1 flex-col">
+        <div className="relative">
+          <Scene kind="gold" paddling />
+          <div className="relative mx-auto h-[calc(268px+env(safe-area-inset-top))] max-w-md px-5 pt-[calc(1.25rem+env(safe-area-inset-top))]"><Mark size={52} /></div>
+        </div>
+        <div className="mx-auto w-full max-w-md px-5 pb-10">
+          <h1 className="mt-3 text-[2.5rem] font-bold leading-[1.02]">Paddle &amp; Cast</h1>
           <p className="mt-3 text-[1.0625rem] text-ink-2">
             Know when to go and where to launch. Wind, weather and warnings for kayaking and kayak fishing near you.
           </p>
-          <div className="card mt-8 p-5">
+          <div className="card mt-6 p-5">
+            {props.busy === 'gps' && <p role="status" className="mb-4 text-[1rem]">Finding where you are. If your browser asks, choose Allow to see conditions around you.</p>}
             <LocationPicker {...props} />
+            {last && <button type="button" className="btn btn-quiet mt-4 w-full" onClick={onLast}>Show {last.name} instead</button>}
           </div>
           <p className="mt-4 text-[0.9375rem] text-ink-2">Your location is saved only on this device. It is sent to the weather, water, map and place-name services that power the app, and nowhere else.</p>
         </div>
@@ -383,7 +445,7 @@ function Welcome(props) {
 
 function HeroSkeleton() {
   return (
-    <div aria-label="Loading conditions" aria-busy="true">
+    <div role="status" aria-label="Loading conditions" aria-busy="true">
       <div className="skeleton h-4 w-40" />
       <div className="skeleton mt-3 h-9 w-[85%]" />
       <div className="skeleton mt-2 h-9 w-[60%]" />
@@ -408,7 +470,9 @@ function ErrorBlock({ onRetry }) {
 function HowScoresWork() {
   return (
     <section aria-labelledby="how-h" className="card p-5 sm:p-6">
-      <h2 id="how-h" className="text-[1.25rem] font-bold">How the scores work</h2>
+      <details>
+      <summary className="flex min-h-[44px] cursor-pointer items-center justify-between">
+      <h2 id="how-h" className="text-[1.25rem] font-bold">How the scores work</h2></summary>
       <div className="mt-3 grid gap-5 text-[1rem] text-ink-2 sm:grid-cols-2">
         <div>
           <h3 className="flex items-center gap-2 font-semibold text-ink"><Paddle width={18} height={18} className="text-teal" />Paddle Score</h3>
@@ -429,7 +493,8 @@ function HowScoresWork() {
           </li>
         ))}
       </ul>
-      <p className="mt-4 text-[1rem]">Scores can't tell you a trip is safe. Look at the water and sky, wear a life jacket, and tell someone your plan.</p>
+      </details>
+      <p className="mt-2 text-[1rem]">Scores can't tell you a trip is safe. Look at the water and sky, wear a life jacket, and tell someone your plan.</p>
     </section>
   )
 }
